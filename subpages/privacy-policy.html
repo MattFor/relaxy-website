@@ -118,7 +118,7 @@
         <main class="wrap" id="main">
             <section class="card prose reveal" id="privacy">
                 <h2>Privacy Policy</h2>
-                <p><strong>Last updated:</strong> 3 August 2026</p>
+                <p><strong>Last updated:</strong> 5 December 2026</p>
                 <p>
                     This policy explains what Relaxy! stores about you, why it stores it, how long it keeps it, and how to get it removed. It covers the Discord bot, this website, the dashboard at
                     dashboard.relaxy.xyz and every other service under the relaxy.xyz roof. It forms part of the
@@ -127,10 +127,14 @@
 
                 <h3>The short version</h3>
                 <ul>
-                    <li>Everything runs on hardware the Owner physically owns. There is no cloud provider, no rented server and no third-party host.</li>
+                    <li>
+                        The bot, the dashboard, the CDN and this website run on hardware the Owner physically owns. The database is the one exception: it is hosted by MongoDB Atlas, in Stockholm,
+                        Sweden.
+                    </li>
                     <li>
                         This website carries
-                        <strong>no analytics, no advertising, no tracking pixels and no third-party cookies</strong>. Nothing on it profiles you.
+                        <strong>no analytics, no advertising and no tracking pixels, and sets no cookies of its own</strong>. Nothing on it profiles you. The home page shows Discord's server widget,
+                        which your browser loads from Discord.
                     </li>
                     <li>Your data is never sold, rented, or shared with anyone. There are no advertisers and no data partners.</li>
                     <li>Relaxy! stores as little as it can get away with: a setting left at its default is not written to the database at all.</li>
@@ -192,14 +196,21 @@
                 <h4>Dashboard</h4>
                 <p>
                     Signing in to the dashboard uses Discord's OAuth login. The dashboard receives your Discord account identifiers and the list of servers you are permitted to manage, and holds a
-                    session so you stay signed in. Your Discord password is never seen by, or available to, Relaxy!.
+                    session so you stay signed in. While you are signed in, that session holds the sign-in token Discord issued for you. Your Discord password is never seen by, or available to,
+                    Relaxy!.
                 </p>
+                <p>The dashboard keeps a log of what is changed through it: who changed what and when, together with the IP address the change came from. Each entry is deleted after 180 days.</p>
 
                 <h4>This website</h4>
                 <p>
                     The site sets no cookies and runs no analytics. It uses your browser's local storage for two things only - your light/dark theme preference and whether the on-page command-search
                     helper is tucked away. Both stay in your browser, are never transmitted anywhere, and are cleared when you clear your browser data. Ordinary server logs may record requests for
                     security and troubleshooting.
+                </p>
+                <p>
+                    The home page embeds the support server's widget in a frame that your browser loads from Discord once you scroll near it. Discord then sees your IP address and may set its own
+                    cookies inside that frame, under its own privacy policy. To load that frame sooner, the home page also opens a connection to Discord in advance; that connection shows Discord your
+                    IP address and nothing else.
                 </p>
 
                 <h3>3. Legal Bases</h3>
@@ -241,12 +252,16 @@
                     content is resolved from, and lyrics lookups query a public lyrics service. Data may be disclosed where the law compels it, or where it is necessary to investigate abuse or protect
                     the Service.
                 </p>
+                <p>
+                    The database is stored by MongoDB Atlas (MongoDB, Inc.) on Amazon Web Services in Stockholm, Sweden. MongoDB holds it on the Owner's behalf, to store it and for nothing else, under
+                    <a href="https://www.mongodb.com/legal/privacy/privacy-policy" rel="noopener" target="_blank">its own terms</a>.
+                </p>
 
                 <h3>6. Where Data is Stored</h3>
                 <p>
-                    Every part of Relaxy! - the bot, the database, the dashboard, the CDN and this website - runs on a single-board computer that the Owner owns and keeps physically, in the Owner's
-                    country of residence. Nothing is hosted with a cloud provider or rented from anyone, and data is not transferred to any third-country processor, because there are no processors.
-                    Discord, being a service you are separately using, handles your data under its own terms and its own transfer arrangements.
+                    The bot, the dashboard, the CDN and this website run on a single-board computer that the Owner owns and keeps physically, in the Owner's country of residence. The database is
+                    hosted by MongoDB Atlas on Amazon Web Services in Stockholm, Sweden, inside the European Union; MongoDB acts as the Owner's processor for that storage. Nothing else is hosted with
+                    a cloud provider or rented from anyone. Discord, being a service you are separately using, handles your data under its own terms and its own transfer arrangements.
                 </p>
 
                 <h3>7. Security</h3>

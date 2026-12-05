@@ -161,7 +161,11 @@
             });
         });
 
-        const escapeHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const escapeHtml = (s) =>
+            String(s).replace(
+                /[&<>"']/g,
+                (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+            );
 
         const renderInline = (s) =>
             escapeHtml(s)
@@ -646,7 +650,7 @@
                 resetSize();
                 return;
             }
-            result.innerHTML = '<p class="cmd-name">=' + name + '</p>' + cmdHelp.renderFull(name);
+            result.innerHTML = '<p class="cmd-name">=' + escapeHtml(name) + '</p>' + cmdHelp.renderFull(name);
             input.value = '=' + name;
             coach.classList.add('has-result');
             closeSuggest();
@@ -742,7 +746,14 @@
             }
 
             suggestBox.innerHTML = names
-                .map((n) => '<li class="relaxy-coach-suggest-item" role="option" data-name="' + n + '">=' + n + '</li>')
+                .map(
+                    (n) =>
+                        '<li class="relaxy-coach-suggest-item" role="option" data-name="' +
+                        escapeHtml(n) +
+                        '">=' +
+                        escapeHtml(n) +
+                        '</li>'
+                )
                 .join('');
             suggestBox.classList.add('is-open');
 
