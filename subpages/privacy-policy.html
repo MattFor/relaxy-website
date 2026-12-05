@@ -143,9 +143,9 @@
 
                 <h3>1. Who is Responsible</h3>
                 <p>
-                    Relaxy! is operated by MattFor ("the Owner"), acting as data controller, reachable at
+                    Relaxy! is operated by MattFor ("the Owner"), a private person in Poland, acting as data controller, reachable at
                     <a href="mailto:mattfor@relaxy.xyz">mattfor@relaxy.xyz</a>. Where a server's own staff configure how Relaxy! behaves in their server, they determine that server's use of it and are
-                    responsible for it accordingly.
+                    responsible for it accordingly. Those staff can see what Relaxy! records about the members of their server: moderation cases, warnings, levels and settings.
                 </p>
 
                 <h3>2. What is Stored, and Why</h3>
@@ -179,6 +179,13 @@
                     image confirmed as a scam is remembered for about a day. The image itself is not retained.
                 </p>
 
+                <h4>Automatic moderation</h4>
+                <p>
+                    Where a server turns on its filters for scams, links, invites or spam, Relaxy! can delete a message, or mute or ban its author, without a person deciding each case. It follows that
+                    server's own rules, looks at the message and not at you as a person, and builds no profile. That server's staff can undo such an action, and you can ask them, or the Owner, to look
+                    at it again.
+                </p>
+
                 <h4>Voice recordings</h4>
                 <p>
                     The recording feature captures voice audio from the members present in a voice channel and writes a separate track per speaker. The finished recording is posted into the channel
@@ -191,7 +198,10 @@
                 <p>Files saved with the storage commands are kept until you delete them, subject to a quota of 20 MB per user and 50 MB per server. Server-shared images are visible to that server.</p>
 
                 <h4>Profile, economy and reminders</h4>
-                <p>Currency, inventory, reputation, trades, profile settings and any reminder you ask Relaxy! to keep, stored so those features work across sessions.</p>
+                <p>
+                    Currency, inventory, reputation, trades, profile settings and any reminder you ask Relaxy! to keep, stored so those features work across sessions. Each movement of currency is also
+                    written to a ledger, which is deleted after 90 days.
+                </p>
 
                 <h4>Dashboard</h4>
                 <p>
@@ -199,13 +209,28 @@
                     session so you stay signed in. While you are signed in, that session holds the sign-in token Discord issued for you. Your Discord password is never seen by, or available to,
                     Relaxy!.
                 </p>
-                <p>The dashboard keeps a log of what is changed through it: who changed what and when, together with the IP address the change came from. Each entry is deleted after 180 days.</p>
+                <p>
+                    The dashboard keeps a log of what happens on it, page views included and not only changes. An entry holds the time, the page or action and its result, the IP address, a short
+                    description of the browser, the server it concerns, and your Discord id and username when you are signed in. Requests from visitors who are not signed in are logged the same way,
+                    without an account. Each entry is deleted after 180 days.
+                </p>
+                <p>
+                    The dashboard sets only the cookies it needs to work: one that keeps you signed in, for 7 days, and two that carry the sign-in from Discord back to the dashboard, for 10 minutes.
+                    Your browser's local storage keeps your theme, chart settings and menu layout; these never leave your browser.
+                </p>
+
+                <h4>Matrix chat server</h4>
+                <p>
+                    The Matrix server at matrix.relaxy.xyz runs on the same machine. It keeps the account you make there and the messages and files you send, until they are deleted. Matrix is
+                    federated: what you send to a room that other servers take part in is copied to those servers, which the Owner does not control.
+                </p>
 
                 <h4>This website</h4>
                 <p>
                     The site sets no cookies and runs no analytics. It uses your browser's local storage for two things only - your light/dark theme preference and whether the on-page command-search
-                    helper is tucked away. Both stay in your browser, are never transmitted anywhere, and are cleared when you clear your browser data. Ordinary server logs may record requests for
-                    security and troubleshooting.
+                    helper is tucked away. Both stay in your browser, are never transmitted anywhere, and are cleared when you clear your browser data. The web server logs every request to this
+                    website, the dashboard, the CDN and the Matrix server: the time, your IP address, the address requested, and what your browser sent with it, such as its name and the page you came
+                    from. Cookies and sign-in tokens are left out. These logs stay on the same machine for about 90 days and are used for security and troubleshooting only.
                 </p>
                 <p>
                     The home page embeds the support server's widget in a frame that your browser loads from Discord once you scroll near it. Discord then sees your IP address and may set its own
@@ -214,12 +239,19 @@
                 </p>
 
                 <h3>3. Legal Bases</h3>
-                <p>
-                    Where the GDPR or a comparable law applies, processing rests on:
-                    <strong>legitimate interests</strong> in operating, securing and maintaining the Service and in giving server staff the moderation tools they have chosen to enable;
-                    <strong>performance of a contract</strong>, namely the Terms of Service you accept by using Relaxy!; <strong>consent</strong>, where you volunteer something by choosing to use a
-                    feature, such as uploading a file or starting a recording; and <strong>legal obligation</strong> where one applies.
-                </p>
+                <p>Where the GDPR or a comparable law applies, each kind of data rests on one of these:</p>
+                <ul>
+                    <li>
+                        <strong>Performance of a contract</strong> (Art. 6(1)(b)), namely the Terms of Service you accept by using Relaxy!: identifiers, activity counters, profile, economy, reminders,
+                        files you save, a recording you start, your dashboard session and your Matrix account.
+                    </li>
+                    <li>
+                        <strong>Legitimate interests</strong> (Art. 6(1)(f)) in operating, securing and maintaining the Service and in giving server staff the moderation tools they have chosen to
+                        enable: moderation records, the censor and scam checks, the dashboard log and the web server logs. You may object to these (section 8).
+                    </li>
+                    <li><strong>Consent</strong> (Art. 6(1)(a)), only where you are asked for it. You can take it back at any time.</li>
+                    <li><strong>Legal obligation</strong> (Art. 6(1)(c)), where a law or an authority requires it.</li>
+                </ul>
 
                 <h3>4. How Long Data is Kept</h3>
                 <p>Relaxy! deletes on evidence, not on assumption, and refuses to act where the evidence is ambiguous:</p>
@@ -242,6 +274,9 @@
                     <li><strong>Scam-detection OCR cache</strong> - roughly 30 minutes, or roughly a day for an image confirmed as a scam.</li>
                     <li><strong>Voice recordings</strong> - deleted from the Owner's storage once delivered.</li>
                     <li><strong>Uploaded files</strong> - until you delete them.</li>
+                    <li><strong>Economy ledger</strong> - 90 days.</li>
+                    <li><strong>Dashboard session</strong> - 7 days, or until you sign out. <strong>Dashboard log</strong> - 180 days.</li>
+                    <li><strong>Web server logs</strong> - about 90 days.</li>
                 </ul>
 
                 <h3>5. Who Data is Shared With</h3>
@@ -254,14 +289,16 @@
                 </p>
                 <p>
                     The database is stored by MongoDB Atlas (MongoDB, Inc.) on Amazon Web Services in Stockholm, Sweden. MongoDB holds it on the Owner's behalf, to store it and for nothing else, under
-                    <a href="https://www.mongodb.com/legal/privacy/privacy-policy" rel="noopener" target="_blank">its own terms</a>.
+                    <a href="https://www.mongodb.com/legal/privacy/privacy-policy" rel="noopener" target="_blank">its own terms</a>. MongoDB, Inc. and Discord Inc. are companies in the United States;
+                    where data reaches them there, the safeguards named in their own terms apply.
                 </p>
+                <p>The staff of a server that uses Relaxy! can see that server's moderation records and member data, and decide what to do with them.</p>
 
                 <h3>6. Where Data is Stored</h3>
                 <p>
-                    The bot, the dashboard, the CDN and this website run on a single-board computer that the Owner owns and keeps physically, in the Owner's country of residence. The database is
-                    hosted by MongoDB Atlas on Amazon Web Services in Stockholm, Sweden, inside the European Union; MongoDB acts as the Owner's processor for that storage. Nothing else is hosted with
-                    a cloud provider or rented from anyone. Discord, being a service you are separately using, handles your data under its own terms and its own transfer arrangements.
+                    The bot, the dashboard, the CDN and this website run on a single-board computer that the Owner owns and keeps physically, in Poland. The database is hosted by MongoDB Atlas on
+                    Amazon Web Services in Stockholm, Sweden, inside the European Union; MongoDB acts as the Owner's processor for that storage. Nothing else is hosted with a cloud provider or rented
+                    from anyone. Discord, being a service you are separately using, handles your data under its own terms and its own transfer arrangements.
                 </p>
 
                 <h3>7. Security</h3>
@@ -277,10 +314,14 @@
                     <a href="mailto:mattfor@relaxy.xyz">mattfor@relaxy.xyz</a> or message @mattfor on Discord from the account concerned, so the request can be tied to it.
                 </p>
                 <p>
+                    Where processing rests on legitimate interests, you may object to it at any time on grounds that relate to your situation. Taking back a consent does not affect what was done
+                    before. Your Discord identifiers are needed to use the Service at all; everything else you give is your choice.
+                </p>
+                <p>
                     Requests are answered as quickly as reasonably possible and in any event within one month where the GDPR applies. There is no charge. One limit is worth stating plainly: a warning
                     or a moderation case belongs to a server's record as much as to you, so erasing it removes that server's account of what happened. Such requests are honoured, but the server's
-                    staff may separately keep their own record, which is outside the Owner's control. If you believe your data has been mishandled you may complain to your local data protection
-                    authority.
+                    staff may separately keep their own record, which is outside the Owner's control. If you believe your data has been mishandled you may complain to a data protection authority: in
+                    Poland the President of the Personal Data Protection Office (UODO, ul. Stawki 2, 00-193 Warszawa), or the one where you live or work.
                 </p>
 
                 <h3>9. Children</h3>
