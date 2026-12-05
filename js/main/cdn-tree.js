@@ -32,7 +32,15 @@
             }
 
             const isDir = href.endsWith('/');
-            const name = decodeURIComponent(href.replace(/\/+$/, ''));
+            const raw = href.replace(/\/+$/, '');
+            let name = raw;
+
+            // One file name with a stray `%` threw here and emptied the whole tree
+            try {
+                name = decodeURIComponent(raw);
+            } catch {
+                // Shown as it is listed
+            }
 
             if (!name || name === '..' || seen.has(name)) {
                 return;
