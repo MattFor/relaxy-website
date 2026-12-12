@@ -118,7 +118,7 @@
         <main class="wrap" id="main">
             <section class="card prose reveal" id="privacy">
                 <h2>Privacy Policy</h2>
-                <p><strong>Last updated:</strong> 5 December 2026</p>
+                <p><strong>Last updated:</strong> 12 December 2026</p>
                 <p>
                     This policy explains what Relaxy! stores about you, why it stores it, how long it keeps it, and how to get it removed. It covers the Discord bot, this website, the dashboard at
                     dashboard.relaxy.xyz and every other service under the relaxy.xyz roof. It forms part of the
@@ -136,9 +136,12 @@
                         <strong>no analytics, no advertising and no tracking pixels, and sets no cookies of its own</strong>. Nothing on it profiles you. The home page shows Discord's server widget,
                         which your browser loads from Discord.
                     </li>
-                    <li>Your data is never sold, rented, or shared with anyone. There are no advertisers and no data partners.</li>
+                    <li>Your data is never sold or rented, and never shared for anyone else's purposes. There are no advertisers and no data partners.</li>
                     <li>Relaxy! stores as little as it can get away with: a setting left at its default is not written to the database at all.</li>
-                    <li>Message content is read to check it against a server's filters and then discarded. It is not archived.</li>
+                    <li>
+                        Message content is read to check it against a server's filters and then discarded. It is not archived. Only two things are kept: a line a moderator deliberately records, and
+                        the last message that earned you experience in a server with levelling turned on, until your next one replaces it (section 2).
+                    </li>
                 </ul>
 
                 <h3>1. Who is Responsible</h3>
@@ -168,15 +171,17 @@
                 <h4>Message content</h4>
                 <p>
                     Where a server enables censoring, Relaxy! reads message content in order to compare it against that server's filters, and then discards it. Message content is
-                    <strong>not</strong> archived, profiled, or used for any purpose beyond the check itself. It is retained only where a moderator's action deliberately records it - for example a
-                    quoted line in a moderation case or a modlog entry.
+                    <strong>not</strong> archived or profiled. It is retained in two cases only. A moderator's action can deliberately record it - for example a quoted line in a moderation case or a
+                    modlog entry. And where a server turns levelling on, the text of the last message that earned you experience is kept, once on your global profile and once on your record in that
+                    server, so that sending the same text again earns nothing. Each new message that earns experience replaces it, and it is deleted together with the record that holds it.
                 </p>
 
                 <h4>Images and scam detection</h4>
                 <p>
                     Where censoring is enabled, images posted in a server may be downloaded and passed through optical character recognition, because scam bots put the text that would trip a filter
-                    inside a picture. The image is hashed and the extracted text is cached against that hash so the same picture is not read twice. An ordinary read is cached for about 30 minutes; an
-                    image confirmed as a scam is remembered for about a day. The image itself is not retained.
+                    inside a picture. The image is hashed, and the hash, a fingerprint of the picture and the extracted text are stored so the same picture is not read twice. An ordinary read is kept
+                    until 30 days after the picture was last seen; an image confirmed as a scam is kept until a year after it was last seen. The stored read does not record who posted the picture, and
+                    the image itself is not retained.
                 </p>
 
                 <h4>Automatic moderation</h4>
@@ -202,11 +207,33 @@
                     Currency, inventory, reputation, trades, profile settings and any reminder you ask Relaxy! to keep, stored so those features work across sessions. Each movement of currency is also
                     written to a ledger, which is deleted after 90 days.
                 </p>
+                <p>
+                    Most of this lives on your global profile: one record per Discord account, shared by every server. It holds your currency, inventory, achievements, experience and level, message
+                    and command counts, the reputation you were given and the ids of the people who gave it, your daily-reward streak and game results, your opt-outs (trades, level-up pings, welcome
+                    messages by DM), the reminders you have set with their text, the date the profile was made, and the last message that earned you experience (see Message content). Section 4 says
+                    when it is deleted.
+                </p>
+
+                <h4>Tickets</h4>
+                <p>
+                    A server can set up ticket buttons. Relaxy! does <strong>not</strong> store what you write in a ticket form. It is delivered as a Discord message to the channels and staff members
+                    that server chose, with your name, user id and avatar, and a copy is sent to you by direct message. Those messages, and any private thread the staff open with you about the ticket,
+                    are then kept by Discord, under that server's control. Relaxy! itself keeps only each ticket button's settings, which can name the ids of the members allowed to use it and of the
+                    staff it is delivered to.
+                </p>
+
+                <h4>Ban appeals</h4>
+                <p>
+                    Two servers can agree that members banned in one appeal in the other. When someone banned in the first server joins the second, and the second has chosen staff roles for appeals,
+                    Relaxy! opens a private thread there. Into that thread it posts the ban's case number and reason, the moderator who placed it and when, and the banning server's record of that
+                    person: its cases, warnings, activity counters and the names it knew them by. The appeal server's staff can therefore see that record. The conversation itself is an ordinary
+                    Discord thread and Relaxy! does not copy it anywhere. Relaxy! only remembers which thread belongs to which ban, on your record in the appeal server.
+                </p>
 
                 <h4>Dashboard</h4>
                 <p>
                     Signing in to the dashboard uses Discord's OAuth login. The dashboard receives your Discord account identifiers and the list of servers you are permitted to manage, and holds a
-                    session so you stay signed in. While you are signed in, that session holds the sign-in token Discord issued for you. Your Discord password is never seen by, or available to,
+                    session so you stay signed in. While you are signed in, that session holds the sign-in tokens Discord issued for you. Your Discord password is never seen by, or available to,
                     Relaxy!.
                 </p>
                 <p>
@@ -215,8 +242,8 @@
                     without an account. Each entry is deleted after 180 days.
                 </p>
                 <p>
-                    The dashboard sets only the cookies it needs to work: one that keeps you signed in, for 7 days, and two that carry the sign-in from Discord back to the dashboard, for 10 minutes.
-                    Your browser's local storage keeps your theme, chart settings and menu layout; these never leave your browser.
+                    The dashboard sets only the cookies it needs to work: one that keeps you signed in, until 7 days after your last visit, and two that carry the sign-in from Discord back to the
+                    dashboard, for 10 minutes. Your browser's local storage keeps your theme, chart settings and menu layout; these never leave your browser.
                 </p>
 
                 <h4>Matrix chat server</h4>
@@ -260,22 +287,39 @@
                         <strong>Members who leave a server</strong> - the record is marked on departure and deleted after <strong>30 days</strong> if the mark still stands. Rejoining clears the mark.
                     </li>
                     <li>
-                        <strong>Servers that remove Relaxy!</strong> - marked on removal and purged in full after <strong>180 days</strong>. Re-adding Relaxy! at any point in that window cancels the
-                        purge.
+                        <strong>Servers that remove Relaxy!</strong> - marked on removal, and the server's records are purged after <strong>180 days</strong>. Re-adding Relaxy! at any point in that
+                        window cancels the purge. Files saved to the server are not part of this purge (see Uploaded files below).
                     </li>
                     <li>
                         <strong>Warnings, mutes and moderation cases</strong> - retained as the server's moderation history and <strong>not</strong> removed by the automatic cleanup, since they belong
                         to the server's record rather than to a single member's data. They can still be deleted on request.
                     </li>
                     <li>
-                        <strong>Profiles that cannot be confidently placed</strong> - deliberately kept rather than guessed at, because deleting somebody's profile in error is worse than storing a few
-                        kilobytes. Ask and it will be removed.
+                        <strong>Global profiles</strong> - once Relaxy! confirms that you have left every server it shares with you, the profile is marked, which can take some days. It is deleted
+                        <strong>30 days</strong> after that mark unless you are seen again in the meantime. A profile is also deleted when Discord reports the account as deleted.
                     </li>
-                    <li><strong>Scam-detection OCR cache</strong> - roughly 30 minutes, or roughly a day for an image confirmed as a scam.</li>
+                    <li>
+                        <strong>Profiles that cannot be confidently placed</strong> - deliberately kept rather than guessed at, because deleting somebody's profile in error is worse than storing a few
+                        kilobytes. This is the case, for example, when the only server you shared with Relaxy! removed it. Such a profile is kept with <strong>no end date</strong>. Ask (section 12)
+                        and it will be removed.
+                    </li>
+                    <li>
+                        <strong>Tickets</strong> - Relaxy! stores nothing you write in a ticket. A ticket button's settings are kept until its message or its channel is deleted, or until the server's
+                        records are purged. The delivered tickets stay on Discord until the server's staff delete them.
+                    </li>
+                    <li>
+                        <strong>Ban appeals</strong> - the note of which thread belongs to which ban is kept on your record in the appeal server and goes with it: 30 days after you leave that server,
+                        or when that server's records are purged. While you stay in that server it has <strong>no end date</strong>; ask (section 12) and it will be removed. The thread stays on
+                        Discord until the appeal server's staff delete it.
+                    </li>
+                    <li><strong>Scam-detection OCR cache</strong> - 30 days after the picture was last seen, or a year for an image confirmed as a scam.</li>
                     <li><strong>Voice recordings</strong> - deleted from the Owner's storage once delivered.</li>
-                    <li><strong>Uploaded files</strong> - until you delete them.</li>
+                    <li>
+                        <strong>Uploaded files</strong> - until you delete them; a server's images until its managers delete them. The automatic cleanup does not remove them, not even when your
+                        profile or the server's records are deleted; ask (section 12) and they will be removed.
+                    </li>
                     <li><strong>Economy ledger</strong> - 90 days.</li>
-                    <li><strong>Dashboard session</strong> - 7 days, or until you sign out. <strong>Dashboard log</strong> - 180 days.</li>
+                    <li><strong>Dashboard session</strong> - 7 days after your last visit, or until you sign out. <strong>Dashboard log</strong> - 180 days.</li>
                     <li><strong>Web server logs</strong> - about 90 days.</li>
                 </ul>
 
@@ -292,7 +336,10 @@
                     <a href="https://www.mongodb.com/legal/privacy/privacy-policy" rel="noopener" target="_blank">its own terms</a>. MongoDB, Inc. and Discord Inc. are companies in the United States;
                     where data reaches them there, the safeguards named in their own terms apply.
                 </p>
-                <p>The staff of a server that uses Relaxy! can see that server's moderation records and member data, and decide what to do with them.</p>
+                <p>
+                    The staff of a server that uses Relaxy! can see that server's moderation records and member data, and decide what to do with them. Where two servers have agreed to take ban
+                    appeals, the appeal server's staff also see the ban and the banning server's record of the person who appeals (section 2, Ban appeals).
+                </p>
 
                 <h3>6. Where Data is Stored</h3>
                 <p>
