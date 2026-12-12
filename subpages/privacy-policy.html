@@ -140,7 +140,8 @@
                     <li>Relaxy! stores as little as it can get away with: a setting left at its default is not written to the database at all.</li>
                     <li>
                         Message content is read to check it against a server's filters and then discarded. It is not archived. It is kept only where moderation records it (a quoted line, the word a
-                        filter matched, a server's modlog), and for the last message that earned you experience in a server with levelling turned on, until your next one replaces it (section 2).
+                        filter matched, a server's modlog). Levelling keeps only a fingerprint (a hash) of the last message that earned you experience, which cannot be turned back into the text
+                        (section 2).
                     </li>
                 </ul>
 
@@ -171,11 +172,12 @@
                 <h4>Message content</h4>
                 <p>
                     Where a server enables censoring, Relaxy! reads message content in order to compare it against that server's filters, and then discards it. Message content is
-                    <strong>not</strong> archived or profiled. It is retained in two cases only. The first is moderation: a moderator can quote a line into a case; where a server's filter warns you,
-                    the word or link it matched is kept with the warning, cut to 200 characters; and where a server turns its modlog on, a deleted or edited message is posted with its text into that
-                    server's modlog channel on Discord. The second is levelling: where a server turns levelling on, the text of the last message that earned you experience is kept, once on your global
-                    profile and once on your record in that server, so that sending the same text again earns nothing. Each new message that earns experience replaces it, and it is deleted together
-                    with the record that holds it.
+                    <strong>not</strong> archived or profiled. It is retained in one case only, moderation: a moderator can quote a line into a case; where a server's filter warns you, the word or
+                    link it matched is kept with the warning, cut to 200 characters; and where a server turns its modlog on, a deleted or edited message is posted with its text into that server's
+                    modlog channel on Discord. Levelling keeps no message text. Where a server turns levelling on, a fingerprint (a hash) of the last message that earned you experience is kept, once
+                    on your global profile and once on your record in that server, so that sending the same text again earns nothing. The fingerprint cannot be turned back into the text, and it is
+                    made with a secret key that is not stored with it, so a copy of the database cannot be matched against a list of likely messages either. Each new message that earns experience
+                    replaces it, and it is deleted together with the record that holds it.
                 </p>
 
                 <h4>Images and scam detection</h4>
@@ -212,8 +214,8 @@
                 <p>
                     Most of this lives on your global profile: one record per Discord account, shared by every server. It holds your currency, inventory, achievements, experience and level, message
                     and command counts, the reputation you were given and the ids of the people who gave it, your daily-reward streak and game results, your opt-outs (trades, level-up pings, welcome
-                    messages by DM), the reminders you have set with their text, the date the profile was made, and the last message that earned you experience (see Message content). Section 4 says
-                    when it is deleted.
+                    messages by DM), the reminders you have set with their text, the date the profile was made, and a fingerprint of the last message that earned you experience (see Message
+                    content). Section 4 says when it is deleted.
                 </p>
 
                 <h4>Tickets</h4>
