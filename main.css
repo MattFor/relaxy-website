@@ -3144,7 +3144,7 @@ main > .grid-2:first-child {
     content: '';
     position: absolute;
     inset: 0;
-    background: url('https://cdn.relaxy.xyz/relaxy/website/img/people/owner_bg.png') center / cover no-repeat;
+    background: url('https://cdn.relaxy.xyz/relaxy/website/img/people/owner_bg.webp') center / cover no-repeat;
     opacity: 0.06;
     z-index: -1;
     pointer-events: none;
