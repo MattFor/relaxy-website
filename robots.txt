@@ -1,5 +1,5 @@
-# https://www.relaxy.xyz robots policy
+# https://relaxy.xyz robots policy
 User-agent: *
 Allow: /
 
-Sitemap: https://www.relaxy.xyz/sitemap.xml
+Sitemap: https://relaxy.xyz/sitemap.xml
