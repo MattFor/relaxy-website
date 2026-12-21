@@ -1,976 +1,1060 @@
-/**
- * Grr stop looking here all is available at
- * @link https://codeberg.org/MattFor/relaxy-website
- */
+// status.mattfor.com: uptime for the Relaxy! bot, its sites and services, and mattfor.com.
+//
+// Feeds: uptime.json (relaxy-health's ledger, lib/uptime-history.js) and bot.json (the bot fleet,
+// relaxy.xyz/status.json). Several incidents within five minutes of each other are shown as one,
+// and short blips with nothing written about them fold into a single line per month.
 
-'use strict';
+(() => {
+    'use strict';
 
-const FEED = 'uptime.json';
+    const FEED = 'uptime.json';
+    const BOT_FEED = 'bot.json';
+    const REFRESH_MS = 30000;
+    const BOT_REFRESH_MS = 60000;
+    const BACKOFF_MAX_MS = 120000;
+    const MERGE_WITHIN_MS = 5 * 60 * 1000;
+    const BLIP_SECONDS = 120;
 
-const REFRESH_MS = 15000;
-const BACKOFF_MAX_MS = 120000;
+    const $ = (id) => document.getElementById(id);
 
-const escapeHtml = (value) =>
-    String(value ?? '').replace(
-        /[&<>"']/g,
-        (character) =>
-            ({
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                '"': '&quot;',
-                "'": '&#39;'
-            })[character]
-    );
+    const esc = (value) =>
+        String(value ?? '').replace(
+            /[&<>"']/g,
+            (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+        );
 
-const el = (id) => document.getElementById(id);
+    // --- formatting --------------------------------------------------------------------------------
 
-const formatDate = (iso, options) => new Date(iso).toLocaleString(undefined, options);
+    const duration = (seconds) => {
+        if (seconds == null || !Number.isFinite(seconds)) {
+            return '-';
+        }
+        if (seconds < 60) {
+            return `${Math.max(1, Math.round(seconds))}s`;
+        }
 
-const dayLabel = (date) =>
-    new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric'
-    });
+        const m = Math.round(seconds / 60);
 
-const STAMP = {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-};
+        if (m < 60) {
+            return `${m}m`;
+        }
 
-const relative = (iso) => {
-    const seconds = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+        const h = Math.floor(m / 60);
 
-    if (seconds < 90) {
-        return 'just now';
-    }
+        if (h < 24) {
+            return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
+        }
 
-    const minutes = Math.round(seconds / 60);
+        const d = Math.floor(h / 24);
 
-    if (minutes < 60) {
-        return `${minutes} min ago`;
-    }
-
-    const hours = Math.round(minutes / 60);
-
-    if (hours < 24) {
-        return `${hours}h ago`;
-    }
-
-    return `${Math.round(hours / 24)}d ago`;
-};
-
-const duration = (seconds) => {
-    if (seconds == null) {
-        return '';
-    }
-
-    if (seconds < 60) {
-        return `${Math.max(1, Math.round(seconds))}s`;
-    }
-
-    const minutes = Math.floor(seconds / 60);
-
-    if (minutes < 60) {
-        return `${minutes} min`;
-    }
-
-    const hours = Math.floor(minutes / 60);
-
-    if (hours < 24) {
-        return minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
-    }
-
-    const days = Math.floor(hours / 24);
-
-    return hours % 24 ? `${days}d ${hours % 24}h` : `${days}d`;
-};
-
-const formatUptime = (value) => {
-    if (value == null) {
-        return '—';
-    }
-
-    if (value >= 100) {
-        return '100%';
-    }
-
-    let text = value.toFixed(10);
-
-    if (Number(text) >= 100) {
-        text = (Math.floor(value * 1e10) / 1e10).toFixed(10);
-    }
-
-    text = text.replace(/0+$/, '').replace(/\.$/, '');
-
-    const [whole, decimals = ''] = text.split('.');
-
-    return `${whole}.${decimals.padEnd(2, '0')}%`;
-};
-
-const formatUptimeShort = (value) => {
-    if (value == null) {
-        return '—';
-    }
-
-    if (value >= 100) {
-        return '100%';
-    }
-
-    return `${(Math.floor(value * 100) / 100).toFixed(2)}%`;
-};
-
-const formatMs = (value) => {
-    if (value == null) {
-        return '—';
-    }
-
-    if (value >= 1000) {
-        return `${(value / 1000).toFixed(2)}s`;
-    }
-
-    return value >= 100 ? `${Math.round(value)}ms` : `${Math.round(value * 10) / 10}ms`;
-};
-
-const visibleDays = (available) => {
-    const width = window.innerWidth;
-
-    if (width <= 480) {
-        return Math.min(available, 30);
-    }
-
-    if (width <= 760) {
-        return Math.min(available, 60);
-    }
-
-    return available;
-};
-
-const SPARK_FLOOR = 23;
-
-const sparkline = (samples) => {
-    if (!Array.isArray(samples) || samples.length < 2) {
-        return '';
-    }
-
-    const values = samples.filter((sample) => typeof sample === 'number');
-    const peak = Math.max(...values, 1);
-    const step = 100 / (samples.length - 1);
-
-    const at = (index) => Math.min(100, Math.max(0, index * step)).toFixed(2);
-
-    let live = '';
-    let gaps = '';
-    let drawing = false;
-    let gapFrom = null;
-
-    const closeGap = (until) => {
-        gaps += `M${at(gapFrom === 0 ? 0 : gapFrom - 0.5)} ${SPARK_FLOOR}L${at(until)} ${SPARK_FLOOR}`;
-        gapFrom = null;
+        return h % 24 ? `${d}d ${h % 24}h` : `${d}d`;
     };
 
-    samples.forEach((sample, index) => {
-        if (typeof sample !== 'number') {
-            drawing = false;
+    const relative = (value) => {
+        const seconds = (Date.now() - (typeof value === 'number' ? value : Date.parse(value))) / 1000;
 
-            if (gapFrom === null) {
-                gapFrom = index;
+        if (!Number.isFinite(seconds)) {
+            return '';
+        }
+        if (seconds < 45) {
+            return 'just now';
+        }
+        return `${duration(seconds)} ago`;
+    };
+
+    // Rounded down, so 99.996 never reads as 100%.
+    const uptimeText = (value, digits = 2) => {
+        if (value == null || !Number.isFinite(value)) {
+            return '–';
+        }
+        if (value >= 100) {
+            return '100%';
+        }
+
+        const factor = 10 ** digits;
+
+        return `${(Math.floor(value * factor) / factor).toFixed(digits)}%`;
+    };
+
+    const msText = (value) => {
+        if (value == null || !Number.isFinite(value)) {
+            return '–';
+        }
+        if (value >= 1000) {
+            return `${(value / 1000).toFixed(1)} s`;
+        }
+        return `${Math.round(value)} ms`;
+    };
+
+    const compact = (value) =>
+        Number.isFinite(value)
+            ? new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(value)
+            : '–';
+
+    const dateTime = (iso) =>
+        new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+    const dayText = (date) =>
+        new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric'
+        });
+
+    const timeOf = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+    const inFuture = (iso) => {
+        const seconds = (Date.parse(iso) - Date.now()) / 1000;
+
+        return seconds < 60 ? 'starting now' : `in ${duration(seconds)}`;
+    };
+
+    const listJoin = (items) =>
+        items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+
+    const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+    // --- tooltip -----------------------------------------------------------------------------------
+
+    const tip = $('tip');
+
+    const showTip = (text, x, y) => {
+        tip.textContent = text;
+        tip.style.opacity = '1';
+
+        const box = tip.getBoundingClientRect();
+
+        tip.style.left = `${Math.min(window.innerWidth - box.width - 8, Math.max(8, x - box.width / 2))}px`;
+        tip.style.top = `${y - box.height - 12 < 8 ? y + 22 : y - box.height - 12}px`;
+    };
+
+    const hideTip = () => {
+        tip.style.opacity = '0';
+    };
+
+    document.addEventListener('pointermove', (event) => {
+        const target = event.target.closest?.('[data-tip]');
+
+        if (target) {
+            showTip(target.getAttribute('data-tip'), event.clientX, event.clientY);
+        } else {
+            hideTip();
+        }
+    });
+
+    document.addEventListener('focusin', (event) => {
+        const target = event.target.closest?.('[data-tip]');
+
+        if (target) {
+            const rect = target.getBoundingClientRect();
+
+            showTip(target.getAttribute('data-tip'), rect.left + rect.width / 2, rect.top);
+        }
+    });
+
+    document.addEventListener('focusout', hideTip);
+    window.addEventListener('scroll', hideTip, { passive: true });
+
+    // --- theme -------------------------------------------------------------------------------------
+
+    // --- state -------------------------------------------------------------------------------------
+
+    let data = null;
+    let bot = null;
+    let period = window.innerWidth < 640 ? 30 : 90;
+    let site = 'all';
+    const showBlips = new Set();
+    let showOlder = false;
+    const openServices = new Set();
+    const openIncidents = new Set();
+
+    const PERIOD_KEY = { 7: 'days7', 30: 'days30', 90: 'window' };
+
+    const serviceState = (service) => {
+        if (service.online === true) {
+            return service.performance?.state === 'slow' ? 'slow' : 'up';
+        }
+        if (service.online === false) {
+            return 'down';
+        }
+        return 'unknown';
+    };
+
+    const STATE_WORD = { up: 'Up', slow: 'Slow', down: 'Down', unknown: 'No data' };
+
+    // an uptime figure that is worth a second look gets a colour (and stays readable without it)
+    const uptimeClass = (value) => (value == null ? '' : value < 99 ? ' is-bad' : value < 99.9 ? ' is-low' : '');
+
+    const periodUptime = (service) => service.uptime?.[PERIOD_KEY[period]]?.uptimePercent ?? null;
+
+    const typicalMs = (service) => service.latency?.p50WindowMs ?? service.latency?.avgWindowMs ?? null;
+
+    // --- incidents: merge what happened together, fold the blips -----------------------------------
+
+    const IMPACT_RANK = { maintenance: 0, minor: 1, major: 2, critical: 3 };
+    const CAUSE_RANK = [
+        'power-loss',
+        'internet-outage',
+        'home-network',
+        'network-down',
+        'host-reboot',
+        'self-restart',
+        'host-wide',
+        'database-unreachable',
+        'unresponsive',
+        'bot-offline'
+    ];
+
+    const causeRank = (code) => {
+        const index = CAUSE_RANK.indexOf(code);
+
+        return index < 0 ? CAUSE_RANK.length : index;
+    };
+
+    const affectedOf = (incident) => {
+        if (incident.scope === 'host' && Array.isArray(incident.children) && incident.children.length) {
+            return incident.children.map((child) => ({
+                key: child.key,
+                name: child.name,
+                seconds: child.durationSeconds,
+                ongoing: child.ongoing
+            }));
+        }
+
+        return incident.service
+            ? [
+                  {
+                      key: incident.service,
+                      name: incident.serviceName,
+                      seconds: incident.durationSeconds,
+                      ongoing: incident.ongoing
+                  }
+              ]
+            : [];
+    };
+
+    const groupEvents = (incidents) => {
+        const now = Date.now();
+        const list = incidents
+            .map((incident) => ({
+                ...incident,
+                s: Date.parse(incident.startedAt),
+                e: incident.endedAt ? Date.parse(incident.endedAt) : now
+            }))
+            .sort((a, b) => a.s - b.s);
+        const events = [];
+
+        for (const incident of list) {
+            const event = events.find(
+                (item) => incident.s <= item.e + MERGE_WITHIN_MS && incident.e >= item.s - MERGE_WITHIN_MS
+            );
+
+            if (event) {
+                event.members.push(incident);
+                event.s = Math.min(event.s, incident.s);
+                event.e = Math.max(event.e, incident.e);
+            } else {
+                events.push({ members: [incident], s: incident.s, e: incident.e });
+            }
+        }
+
+        return events
+            .map((event) => {
+                const members = event.members;
+                // The incident that explains most of it leads: a server-wide one counts triple, so a restart
+                // names the event, but a 1-minute restart inside a 2-hour bot update does not.
+                const weight = (m) => Math.max(1, m.durationSeconds ?? 0) * (m.scope === 'host' ? 3 : 1);
+                const lead = [...members].sort(
+                    (a, b) =>
+                        weight(b) - weight(a) ||
+                        causeRank(a.causeCode) - causeRank(b.causeCode) ||
+                        (IMPACT_RANK[b.impact] ?? 0) - (IMPACT_RANK[a.impact] ?? 0) ||
+                        (b.durationSeconds ?? 0) - (a.durationSeconds ?? 0)
+                )[0];
+
+                const affected = new Map();
+
+                for (const member of members) {
+                    for (const item of affectedOf(member)) {
+                        const known = affected.get(item.key);
+
+                        if (!known || (item.seconds ?? 0) > (known.seconds ?? 0)) {
+                            affected.set(item.key, item);
+                        }
+                    }
+                }
+
+                const serviceNames = [...new Set(members.filter((m) => m.scope !== 'host').map((m) => m.serviceName))];
+                const title =
+                    members.some((m) => m.scope === 'host') || serviceNames.length <= 1
+                        ? lead.title
+                        : `${listJoin(serviceNames)} outage`;
+                const impact = members.reduce(
+                    (worst, m) => ((IMPACT_RANK[m.impact] ?? 1) > (IMPACT_RANK[worst] ?? 1) ? m.impact : worst),
+                    members[0].impact ?? 'minor'
+                );
+                const ongoing = members.some((m) => m.ongoing);
+                const notes = [...new Set(members.map((m) => m.note).filter(Boolean))];
+                const resolutions = [...new Set(members.map((m) => m.resolution).filter(Boolean))];
+                const reports = [...new Set(members.map((m) => m.report).filter(Boolean))];
+                const updates = members
+                    .flatMap((m) => m.updates ?? [])
+                    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+                const sites = [...new Set(members.flatMap((m) => m.sites ?? []))];
+                const spanSeconds = Math.round((event.e - event.s) / 1000);
+                const written =
+                    notes.length ||
+                    resolutions.length ||
+                    reports.length ||
+                    updates.length ||
+                    members.some((m) => m.manual || m.annotated);
+
+                return {
+                    id: lead.id,
+                    members,
+                    lead,
+                    title,
+                    cause: lead.cause,
+                    causeCode: lead.causeCode,
+                    confidence: lead.causeConfidence,
+                    impact,
+                    ongoing,
+                    startedAt: new Date(event.s).toISOString(),
+                    endedAt: ongoing ? null : new Date(event.e).toISOString(),
+                    spanSeconds,
+                    downText:
+                        lead.outages > 1
+                            ? `${lead.durationText} down across ${lead.outages} drops`
+                            : duration(spanSeconds),
+                    periods: lead.periods?.length > 1 ? lead.periods : null,
+                    affected: [...affected.values()],
+                    sites: sites.length ? sites : ['relaxy'],
+                    notes,
+                    resolutions,
+                    reports,
+                    updates,
+                    maintenance: members.every((m) => m.impact === 'maintenance' || m.causeCode === 'maintenance'),
+                    plannedEnd: lead.plannedEnd ?? null,
+                    blip: !ongoing && !written && impact === 'minor' && spanSeconds <= BLIP_SECONDS
+                };
+            })
+            .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+    };
+
+    // --- rendering ---------------------------------------------------------------------------------
+
+    const ICON = {
+        ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+        slow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>',
+        down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6v7.5M12 18h.01"/></svg>',
+        maintenance:
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4Z"/></svg>',
+        loading:
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6v.01M12 12v.01M12 18v.01"/></svg>'
+    };
+
+    const renderBanner = (events) => {
+        const banner = $('banner');
+        const overall = data.overall;
+        const stale = Date.now() - Date.parse(data.generatedAt) > 180000;
+        const down = data.services.filter((s) => s.online === false);
+        const slow = data.services.filter((s) => serviceState(s) === 'slow');
+        let kind;
+        let title;
+        let sub;
+
+        if (stale) {
+            [kind, title, sub] = [
+                'loading',
+                'Status unknown',
+                `The monitor last reported ${relative(data.generatedAt)}. The server may be offline.`
+            ];
+        } else if (overall.status === 'major') {
+            [kind, title, sub] = [
+                'down',
+                'Major outage',
+                `${listJoin(down.map((s) => s.name))} ${down.length === 1 ? 'is' : 'are'} down.`
+            ];
+        } else if (overall.status === 'partial' || down.length) {
+            [kind, title, sub] = [
+                'down',
+                down.length === 1 ? `${down[0].name} is down` : 'Some services are down',
+                `${listJoin(down.map((s) => s.name))}. Everything else is running.`
+            ];
+        } else if (overall.status === 'maintenance') {
+            const work = events.filter((e) => e.ongoing && e.maintenance);
+            const ends = work
+                .map((e) => e.plannedEnd)
+                .filter(Boolean)
+                .sort()
+                .at(-1);
+
+            [kind, title, sub] = [
+                'maintenance',
+                'Maintenance in progress',
+                `${work.length ? listJoin(work.map((e) => e.title)) : 'Some services may be briefly unavailable'}${ends ? `, until about ${timeOf(ends)}` : ''}.`
+            ];
+        } else if (overall.status === 'degraded') {
+            [kind, title, sub] = [
+                'slow',
+                'Slower than usual',
+                overall.network ??
+                    (slow.length
+                        ? `${listJoin(slow.map((s) => s.name))} ${slow.length === 1 ? 'is' : 'are'} answering slowly.`
+                        : 'Some services are answering slowly.')
+            ];
+        } else {
+            const last = events.find((e) => !e.ongoing);
+            const quiet = last
+                ? `No incidents for ${duration((Date.now() - Date.parse(last.endedAt)) / 1000)}`
+                : 'No incidents on record';
+
+            [kind, title, sub] = ['ok', 'All systems operational', quiet];
+        }
+
+        banner.className = `banner is-${kind}`;
+        $('bannerIcon').innerHTML = ICON[kind];
+        $('bannerTitle').textContent = title;
+        $('bannerSub').textContent = `${sub}${stale ? '' : ` · checked ${relative(data.generatedAt)}`}`;
+    };
+
+    const renderActive = (events) => {
+        const live = events.filter((e) => e.ongoing);
+
+        const upcoming = data.scheduled ?? [];
+
+        $('active').hidden = !live.length && !upcoming.length;
+        $('active').innerHTML =
+            live
+                .map((e) => {
+                    const latest = e.updates.at(-1);
+                    const until = e.maintenance && e.plannedEnd ? ` · until ${esc(timeOf(e.plannedEnd))}` : '';
+
+                    return (
+                        `<div class="live-incident is-${esc(e.maintenance ? 'maintenance' : e.impact)}"><h3>${e.maintenance ? '<span class="chip is-maintenance">Maintenance</span> ' : ''}${esc(e.title)}</h3>` +
+                        `<p>${esc(latest?.body ?? e.notes[0] ?? e.cause ?? '')}</p>` +
+                        `<p class="panel-note">Started ${esc(dateTime(e.startedAt))} (${esc(relative(e.startedAt))})${until}${e.affected.length ? ` · ${esc(listJoin(e.affected.map((a) => a.name)))}` : ''}</p></div>`
+                    );
+                })
+                .join('') +
+            // planned maintenance that has not started yet (incident maintenance start --at ...)
+            upcoming
+                .map(
+                    (m) =>
+                        `<div class="live-incident is-maintenance is-upcoming"><h3><span class="chip is-maintenance">Upcoming</span> ${esc(m.title)}</h3>` +
+                        (m.cause ? `<p>${esc(m.cause)}</p>` : '') +
+                        `<p class="panel-note">${esc(dateTime(m.startsAt))} (${esc(inFuture(m.startsAt))})${m.endsAt ? ` to ${esc(timeOf(m.endsAt))}, about ${esc(duration((Date.parse(m.endsAt) - Date.parse(m.startsAt)) / 1000))}` : ''} · ${esc(m.serviceName ?? 'Several services')}</p></div>`
+                )
+                .join('');
+    };
+
+    const renderBot = () => {};
+
+    const GROUPS = [
+        { name: 'Relaxy! bot', keys: ['bot', 'dashboard', 'database'] },
+        { name: 'Relaxy! websites', keys: ['website', 'cdn'] },
+        { name: 'Chat', keys: ['matrix', 'matrixApi', 'irc'] },
+        { name: 'Games', keys: ['minecraft'] },
+        { name: 'mattfor.com', site: 'mattfor' }
+    ];
+
+    const groupServices = () => {
+        const placed = new Set();
+        const groups = GROUPS.map((group) => {
+            const services = data.services.filter(
+                (s) => !placed.has(s.key) && (group.site ? s.site === group.site : group.keys.includes(s.key))
+            );
+
+            services.forEach((s) => placed.add(s.key));
+            return { name: group.name, services };
+        });
+
+        const rest = data.services.filter((s) => !placed.has(s.key));
+
+        for (const category of new Set(rest.map((s) => s.category))) {
+            groups.push({ name: category, services: rest.filter((s) => s.category === category) });
+        }
+
+        return groups.filter((g) => g.services.length);
+    };
+
+    const DAY_WORD = {
+        up: 'No downtime',
+        degraded: 'Slower than usual',
+        partial: 'Short outage',
+        down: 'Outage',
+        restart: 'Server restart',
+        nodata: 'Not monitored'
+    };
+
+    const renderBars = (service, events) => {
+        const days = (service.days ?? []).slice(-period);
+        const mine = events.filter((e) => e.affected.some((a) => a.key === service.key));
+
+        const bars = days
+            .map((day) => {
+                const from = Date.parse(`${day.date}T00:00:00Z`);
+                const that = mine.filter(
+                    (e) =>
+                        Date.parse(e.startedAt) < from + 86400000 &&
+                        (e.endedAt ? Date.parse(e.endedAt) : Date.now()) > from
+                );
+                const lines = [dayText(day.date), DAY_WORD[day.state] ?? day.state];
+
+                if (day.state !== 'nodata') {
+                    lines.push(
+                        `${uptimeText(day.uptimePercent, 3)} up${day.downSeconds ? `, ${duration(day.downSeconds)} down` : ''}`
+                    );
+
+                    if (day.degradedSeconds) {
+                        lines.push(`${duration(day.degradedSeconds)} slower than usual`);
+                    }
+
+                    if (day.blipSeconds) {
+                        lines.push(`${duration(day.blipSeconds)} of brief drops (2-second heartbeat)`);
+                    }
+
+                    const latency = day.p50LatencyMs ?? day.avgLatencyMs;
+
+                    if (latency != null) {
+                        lines.push(`${msText(latency)} ${day.p50LatencyMs != null ? 'typical' : 'average'} response`);
+                    }
+                }
+
+                that.slice(0, 3).forEach((e) => lines.push(`• ${e.title}`));
+
+                return `<span class="b is-${esc(day.state)}" data-tip="${esc(lines.join('\n'))}"></span>`;
+            })
+            .join('');
+
+        const gap = period > 45 && window.innerWidth < 700 ? '1px' : '2px';
+
+        return (
+            `<div class="bars" style="gap:${gap}" role="img" aria-label="${esc(service.name)}, last ${period} days">${bars}</div>` +
+            `<div class="bars-foot"><span>${period} days ago</span><span>Today</span></div>`
+        );
+    };
+
+    const sparkline = (samples) => {
+        if (!Array.isArray(samples) || samples.length < 2) {
+            return '';
+        }
+
+        const values = samples.filter((v) => typeof v === 'number');
+
+        if (!values.length) {
+            return '';
+        }
+
+        const sorted = [...values].sort((a, b) => a - b);
+        const top = Math.max(sorted[Math.floor(sorted.length * 0.98)] * 1.2, 1);
+        const step = 100 / (samples.length - 1);
+        const y = (v) => (30 - (Math.min(v, top) / top) * 28).toFixed(2);
+        let line = '';
+        let area = '';
+        let gaps = '';
+        let run = [];
+
+        const flush = () => {
+            if (run.length > 1) {
+                line += `M${run.map(([x, v]) => `${x.toFixed(2)},${y(v)}`).join('L')}`;
+                area += `M${run[0][0].toFixed(2)},30L${run.map(([x, v]) => `${x.toFixed(2)},${y(v)}`).join('L')}L${run.at(-1)[0].toFixed(2)},30Z`;
             }
 
+            run = [];
+        };
+
+        samples.forEach((v, index) => {
+            const x = index * step;
+
+            if (typeof v === 'number') {
+                run.push([x, v]);
+            } else {
+                flush();
+                gaps += `<rect class="gap" x="${Math.max(0, x - step / 2).toFixed(2)}" y="0" width="${step.toFixed(2)}" height="30"/>`;
+            }
+        });
+        flush();
+
+        return `<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">${gaps}<path class="area" d="${area}"/><path class="line" d="${line}"/></svg>`;
+    };
+
+    const renderServiceBody = (service) => {
+        const latency = service.latency ?? {};
+        const availability = service.availability ?? {};
+        const spans = [
+            ['Today', 'today'],
+            ['7 days', 'days7'],
+            ['30 days', 'days30'],
+            [`${data.windowDays} days`, 'window']
+        ];
+
+        const fact = (label, value, cls = '', tipText = '') =>
+            `<div class="fact"${tipText ? ` data-tip="${esc(tipText)}" tabindex="0"` : ''}><span class="label">${esc(label)}</span><span class="value ${cls}">${esc(value)}</span></div>`;
+
+        const uptimeFacts = spans
+            .map(([label, key]) => {
+                const span = service.uptime?.[key];
+                const value = span?.uptimePercent;
+
+                return fact(
+                    label,
+                    uptimeText(value, 3),
+                    value != null && value < 99 ? 'is-down' : value != null && value < 99.9 ? 'is-slow' : '',
+                    span ? `${duration(span.downSeconds)} down, ${span.observedPercent ?? '–'}% of it measured` : ''
+                );
+            })
+            .join('');
+
+        const timing = [
+            fact('Response now', msText(latency.currentMs)),
+            fact(
+                'Typical',
+                msText(latency.p50WindowMs ?? latency.p50RecentMs),
+                '',
+                latency.p50WindowMs != null
+                    ? `Median over ${compact(latency.histogramSamples)} checks`
+                    : 'Median of the last checks'
+            ),
+            fact('95% within', msText(latency.p95WindowMs ?? latency.p95RecentMs)),
+            latency.p99WindowMs != null || latency.p99RecentMs != null
+                ? fact('99% within', msText(latency.p99WindowMs ?? latency.p99RecentMs))
+                : '',
+            latency.jitterRecentMs != null
+                ? fact('Jitter', msText(latency.jitterRecentMs), '', 'Average change between consecutive checks')
+                : ''
+        ].join('');
+
+        const reliability = [
+            fact(
+                'Outages',
+                availability.outages != null ? String(availability.outages) : '–',
+                '',
+                `In the last ${data.windowDays} days; each network drop counts`
+            ),
+            fact('Longest', duration(availability.longestOutageSeconds)),
+            fact('Typical recovery', duration(availability.meanRecoverySeconds), '', 'Average time to come back'),
+            fact('Up for', duration(availability.streakSeconds), '', 'Since the last outage'),
+            fact(
+                'Measured',
+                availability.observedPercent != null ? `${availability.observedPercent}%` : '–',
+                '',
+                'Share of the window the monitor was running'
+            )
+        ].join('');
+
+        const slow =
+            service.performance?.state === 'slow'
+                ? `<p class="svc-note">Answering in ${esc(msText(service.performance.recentMs))}, usually ${esc(msText(service.performance.usualMs))}.</p>`
+                : '';
+
+        const spark = sparkline(latency.samples);
+
+        const fleet = service.key === 'bot' ? bot?.bot : null;
+        const machine = fleet ? ((fleet.machines ?? []).find((m) => m.online) ?? fleet.machines?.[0]) : null;
+        const botFacts = fleet
+            ? `<p class="facts-title">The bot right now</p><div class="facts">${[
+                  fact('Servers', compact(fleet.totalGuilds)),
+                  fact('Users', compact(fleet.totalUsers)),
+                  fact('Shards', `${machine?.clustersReady ?? fleet.totalClusters}/${fleet.totalClusters} ready`),
+                  fact('Discord ping', msText(fleet.latencyMs)),
+                  fact('Database', msText(bot.database?.latencyMs ?? machine?.latency?.databaseMs)),
+                  fact(
+                      'Running for',
+                      machine?.startedAt ? duration((Date.now() - Date.parse(machine.startedAt)) / 1000) : '–'
+                  ),
+                  fact('Version', fleet.hosts?.[0]?.version ? `v${fleet.hosts[0].version}` : '–')
+              ].join('')}</div>`
+            : '';
+
+        return (
+            `<div class="svc-body">${slow}${botFacts}` +
+            `<p class="facts-title">Uptime</p><div class="facts">${uptimeFacts}</div>` +
+            `<p class="facts-title">Response time</p><div class="facts">${timing}</div>` +
+            (spark
+                ? `<div><div class="spark-head"><span>Last ${latency.samples.length} checks</span><span>${esc(msText(latency.avgRecentMs))} average</span></div>${spark}</div>`
+                : '') +
+            `<p class="facts-title">Outages, last ${esc(data.windowDays)} days</p><div class="facts">${reliability}</div></div>`
+        );
+    };
+
+    const renderServices = (events) => {
+        const groups = groupServices();
+        const periodName = period === 90 ? `${data.windowDays} days` : `${period} days`;
+        const current = PERIOD_KEY[period];
+
+        $('servicesNote').textContent = `${periodName} · each bar is one day (UTC)`;
+
+        // overview: every span at once, the one the bars show is underlined
+        const typical = data.services
+            .map(typicalMs)
+            .filter((v) => v != null)
+            .sort((a, b) => a - b);
+        const up = data.services.filter((s) => s.online === true).length;
+        const overall = data.overall.uptime ?? {};
+        const SPANS = [
+            ['today', 'Today'],
+            ['days7', '7 days'],
+            ['days30', '30 days'],
+            ['window', `${data.windowDays} days`]
+        ];
+
+        const SHORT = { today: 'today', days7: '7d', days30: '30d', window: `${data.windowDays}d` };
+
+        $('summary').innerHTML = [
+            ...SPANS.map(([key, label]) => [
+                `Uptime ${SHORT[key]}`,
+                uptimeText(overall[key] ?? (key === 'window' ? data.overall.uptimePercent : null), 3),
+                key === current,
+                uptimeClass(overall[key]),
+                `All public services, ${label === 'Today' ? 'today (UTC)' : `last ${label}`}`
+            ]),
+            [
+                'Up now',
+                `${up} of ${data.services.length}`,
+                false,
+                up < data.services.length ? ' is-bad' : '',
+                'Services answering right now'
+            ],
+            [
+                'Response',
+                typical.length ? msText(typical[Math.floor(typical.length / 2)]) : '–',
+                false,
+                '',
+                'Typical response time, the median across services'
+            ]
+        ]
+            .map(
+                ([label, value, isCurrent, cls, about]) =>
+                    `<div class="figure${isCurrent ? ' is-current' : ''}" data-tip="${esc(about)}" tabindex="0"><span class="label">${esc(label)}</span><span class="value num${cls}">${esc(value)}</span></div>`
+            )
+            .join('');
+
+        // services: one row of numbers each, the day bars under it
+        const cell = (key) => (key === current ? ' is-current' : '');
+        const head =
+            '<div class="svc-cols" aria-hidden="true"><span>Service</span><span>Status</span><span>Response</span>' +
+            SPANS.map(([key, label]) => `<span class="${cell(key).trim()}">${esc(label)}</span>`).join('') +
+            '<span></span></div>';
+
+        $('services').innerHTML =
+            `<div class="svc-grid">${head}` +
+            groups
+                .map(
+                    (group) =>
+                        `<div class="group"><h3 class="group-head">${esc(group.name)}</h3>` +
+                        group.services
+                            .map((service) => {
+                                const state = serviceState(service);
+                                const numbers = SPANS.map(([key, label]) => {
+                                    const value = service.uptime?.[key]?.uptimePercent ?? null;
+
+                                    return `<span class="num${cell(key)}${uptimeClass(value)}" data-label="${esc(label)}">${esc(uptimeText(value, 2))}</span>`;
+                                }).join('');
+
+                                return (
+                                    `<details class="svc" data-key="${esc(service.key)}"${openServices.has(service.key) ? ' open' : ''}><summary>` +
+                                    `<div class="svc-row"><span class="svc-name">${esc(service.name)}</span><span class="svc-state is-${state}">${STATE_WORD[state]}</span>` +
+                                    `<span class="svc-nums"><span class="num" data-label="Response">${esc(msText(typicalMs(service)))}</span>${numbers}</span><span class="chev" aria-hidden="true"></span></div>` +
+                                    renderBars(service, events) +
+                                    '</summary>' +
+                                    (openServices.has(service.key)
+                                        ? renderServiceBody(service)
+                                        : '<div class="svc-body" data-lazy></div>') +
+                                    '</details>'
+                                );
+                            })
+                            .join('') +
+                        '</div>'
+                )
+                .join('') +
+            '</div>';
+    };
+
+    const UPDATE_WORD = {
+        investigating: 'Investigating',
+        identified: 'Identified',
+        monitoring: 'Monitoring',
+        update: 'Update',
+        resolved: 'Resolved'
+    };
+
+    const renderIncident = (e) => {
+        const sites =
+            e.sites.includes('mattfor') && e.sites.includes('relaxy')
+                ? '<span class="chip">Relaxy! + mattfor.com</span>'
+                : e.sites.includes('mattfor')
+                  ? '<span class="chip">mattfor.com</span>'
+                  : '';
+        const cause = e.cause
+            ? `<div><span class="label">Cause</span><p>${e.confidence === 'low' ? 'Probably: ' : ''}${esc(e.cause)}</p></div>`
+            : '';
+        const affected = e.affected.length
+            ? `<div><span class="label">Affected</span><div class="affected">${e.affected.map((a) => `<span class="chip"${a.seconds ? ` data-tip="${esc(`${a.name}: down ${duration(a.seconds)}`)}"` : ''}>${esc(a.name)}</span>`).join('')}</div></div>`
+            : '';
+        const periods = e.periods
+            ? `<div><span class="label">Drops</span><p>${e.periods
+                  .slice(0, 12)
+                  .map(
+                      (p) =>
+                          `${esc(new Date(p.startedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }))} (${esc(p.durationText ?? duration(p.durationSeconds))})`
+                  )
+                  .join(', ')}${e.periods.length > 12 ? `, and ${e.periods.length - 12} more` : ''}</p></div>`
+            : '';
+        const timeline = [
+            ...e.notes.map((body) => ({ at: e.startedAt, status: 'Note', body })),
+            ...e.updates.map((u) => ({ at: u.at, status: UPDATE_WORD[u.status] ?? u.status, body: u.body })),
+            ...e.resolutions.map((body) => ({ at: e.lead.resolutionAt ?? e.endedAt, status: 'Resolved', body }))
+        ];
+        const timelineHtml = timeline.length
+            ? `<div><span class="label">Updates</span><ul class="timeline">${timeline.map((t) => `<li><time datetime="${esc(t.at ?? '')}">${esc(t.status)}${t.at ? ` · ${esc(dateTime(t.at))}` : ''}</time>${esc(t.body)}</li>`).join('')}</ul></div>`
+            : '';
+        const report = e.reports.length
+            ? `<div><span class="label">What we found</span>${e.reports.map((r) => `<p>${esc(r)}</p>`).join('')}</div>`
+            : '';
+        const whenHtml = `<div><span class="label">When</span><p>${esc(dateTime(e.startedAt))} → ${e.endedAt ? esc(dateTime(e.endedAt)) : 'ongoing'} <span class="chip" title="UTC">${esc(e.startedAt.slice(11, 16))} UTC</span></p></div>`;
+        const kind = e.maintenance ? 'maintenance' : e.impact;
+
+        return (
+            `<details class="incident is-${esc(kind)}${e.ongoing ? ' is-ongoing' : ''}" data-id="${esc(e.id)}"${openIncidents.has(e.id) ? ' open' : ''}><summary>` +
+            '<span class="bar" aria-hidden="true"></span>' +
+            `<span class="incident-title">${esc(e.title)}</span><span class="incident-len">${e.ongoing ? '<span class="chip is-down">Ongoing</span>' : esc(e.downText)}</span>` +
+            `<span class="incident-meta"><span>${esc(dateTime(e.startedAt))}</span>${e.maintenance ? '<span class="chip is-maintenance">Maintenance</span>' : ''}${e.impact !== 'minor' && !e.maintenance ? `<span class="chip${e.impact === 'critical' ? ' is-down' : ''}">${esc(e.impact[0].toUpperCase() + e.impact.slice(1))}</span>` : ''}${sites}${e.affected.length > 1 ? `<span>${e.affected.length} services</span>` : ''}${timeline.length || e.reports.length ? '<span class="chip is-accent">Update</span>' : ''}</span>` +
+            `</summary><div class="incident-body">${whenHtml}${cause}${affected}${periods}${timelineHtml}${report}</div></details>`
+        );
+    };
+
+    const renderIncidents = (events) => {
+        const shown = events.filter((e) => site === 'all' || e.sites.includes(site));
+        const months = new Map();
+
+        for (const e of shown) {
+            const d = new Date(e.startedAt);
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+
+            if (!months.has(key)) {
+                months.set(key, {
+                    label: d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+                    events: []
+                });
+            }
+            months.get(key).events.push(e);
+        }
+
+        const blipCount = shown.filter((e) => e.blip).length;
+
+        $('incidentNote').textContent = shown.length
+            ? `${plural(shown.length, 'incident')} in the last ${data.windowDays} days${blipCount ? ` [${blipCount} short]` : ''}`
+            : '';
+
+        if (!shown.length) {
+            $('incidents').innerHTML =
+                `<p class="empty">No incidents${site === 'all' ? '' : ' for this site'} in the last ${data.windowDays} days.</p>`;
             return;
         }
 
-        if (gapFrom !== null) {
-            closeGap(index - 0.5);
+        const cutoff = Date.now() - 14 * 86400000;
+        const recentOnes = shown.filter((e) => Date.parse(e.startedAt) >= cutoff);
+        const olderOnes = shown.filter((e) => Date.parse(e.startedAt) < cutoff);
+        const byMonth = (list) => {
+            const map = new Map();
+
+            for (const e of list) {
+                const d = new Date(e.startedAt);
+                const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+
+                if (!map.has(key)) {
+                    map.set(key, {
+                        label: d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+                        events: []
+                    });
+                }
+                map.get(key).events.push(e);
+            }
+
+            return map;
+        };
+        const monthHtml = (map, prefix) =>
+            [...map.entries()]
+                .map(([monthKey, month]) => {
+                    const key = `${prefix}${monthKey}`;
+                    const real = month.events.filter((e) => !e.blip);
+                    const blips = month.events.filter((e) => e.blip);
+                    const downSeconds = month.events.reduce((sum, e) => sum + (e.ongoing ? 0 : e.spanSeconds), 0);
+                    const open = showBlips.has(key);
+                    const list = open ? month.events : real;
+                    const blipLine = blips.length
+                        ? `<div class="blips"><span>${plural(blips.length, 'short blip')} under ${BLIP_SECONDS / 60} minutes${open ? ' shown' : ' hidden'}</span><button type="button" data-blips="${key}">${open ? 'Hide' : 'Show'}</button></div>`
+                        : '';
+
+                    return (
+                        `<div class="month"><div class="month-head"><h3>${esc(month.label)}</h3><span>${plural(month.events.length, 'incident')} · ${esc(duration(downSeconds))} in total</span></div>` +
+                        list.map(renderIncident).join('') +
+                        blipLine +
+                        '</div>'
+                    );
+                })
+                .join('');
+
+        $('incidents').innerHTML =
+            (recentOnes.length
+                ? monthHtml(byMonth(recentOnes), 'r')
+                : '<p class="empty">No incidents in the last 2 weeks.</p>') +
+            (olderOnes.length
+                ? `<details class="older"${showOlder ? ' open' : ''}><summary>Older incidents (${olderOnes.length})</summary>${monthHtml(byMonth(olderOnes), 'o')}</details>`
+                : '');
+    };
+
+    const render = () => {
+        if (!data) {
+            return;
         }
 
-        live += `${drawing ? 'L' : 'M'}${at(index)} ${(23 - (sample / peak) * 22).toFixed(2)}`;
-        drawing = true;
+        const events = groupEvents(data.incidents ?? []);
+
+        renderBanner(events);
+        renderActive(events);
+        renderBot();
+        renderServices(events);
+        renderIncidents(events);
+
+        $('stamp').textContent = `Updated ${relative(data.generatedAt)} · refreshes every ${REFRESH_MS / 1000} seconds`;
+        document
+            .querySelectorAll('#periodSwitch [data-period]')
+            .forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.period) === period)));
+        document
+            .querySelectorAll('#siteSwitch [data-site]')
+            .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.site === site)));
+    };
+
+    // --- interaction -------------------------------------------------------------------------------
+
+    document.addEventListener('click', (event) => {
+        const periodButton = event.target.closest('[data-period]');
+
+        if (periodButton) {
+            period = Number(periodButton.dataset.period);
+            render();
+            return;
+        }
+
+        const siteButton = event.target.closest('[data-site]');
+
+        if (siteButton) {
+            site = siteButton.dataset.site;
+            render();
+            return;
+        }
+
+        const blipButton = event.target.closest('[data-blips]');
+
+        if (blipButton) {
+            const key = blipButton.dataset.blips;
+
+            if (showBlips.has(key)) {
+                showBlips.delete(key);
+            } else {
+                showBlips.add(key);
+            }
+
+            render();
+        }
     });
 
-    if (gapFrom !== null) {
-        closeGap(samples.length - 1);
-    }
-
-    if (!live && !gaps) {
-        return '';
-    }
-
-    return `<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">${
-        gaps ? `<path class="spark-gap" d="${gaps}"/>` : ''
-    }${live ? `<path d="${live}"/>` : ''}</svg>`;
-};
-
-const respondingText = (data) => {
-    const unknown = data.overall.servicesUnknown ?? 0;
-    const total = data.overall.servicesTotal;
-
-    return unknown
-        ? `${total - unknown - data.overall.servicesDown} of ${total} services are responding; ${unknown} could not be checked.`
-        : `All ${total} services are responding.`;
-};
-
-const BANNER = {
-    operational: {
-        css: 'is-ok',
-        title: "Everything's fine!",
-        sub: respondingText
-    },
-    maintenance: {
-        css: 'is-maintenance',
-        title: 'Under Maintenance',
-        sub: (data) => `${respondingText(data)} Planned work is in progress.`
-    },
-    partial: {
-        css: 'is-partial',
-        title: 'Partial Outage',
-        sub: (data) =>
-            data.overall.servicesDown
-                ? `${data.overall.servicesDown} of ${data.overall.servicesTotal} services are not responding.`
-                : `${respondingText(data)} An incident is open.`
-    },
-    major: {
-        css: 'is-major',
-        title: 'Major Outage',
-        sub: (data) =>
-            data.overall.servicesDown
-                ? `${data.overall.servicesDown} of ${data.overall.servicesTotal} services are not responding.`
-                : `An incident affecting several services is open.`
-    }
-};
-
-const renderBanner = (data) => {
-    const state = BANNER[data.overall.status] ?? BANNER.partial;
-    const banner = el('banner');
-
-    banner.className = `banner ${state.css}`;
-    el('bannerTitle').textContent = state.title;
-    el('bannerSub').textContent = state.sub(data);
-};
-
-const renderStats = (data) => {
-    const window = data.windowDays;
-
-    document.querySelectorAll('.stat-window').forEach((node) => {
-        node.textContent = String(window);
-    });
-
-    el('statUptime').textContent = formatUptime(data.overall.uptimePercent);
-
-    const spans = data.overall.uptime;
-
-    const shortSpans = spans
-        ? [
-              spans.today != null ? `Today ${formatUptimeShort(spans.today)}` : null,
-              spans.days7 != null ? `7 days ${formatUptimeShort(spans.days7)}` : null
-          ]
-              .filter(Boolean)
-              .join(' · ')
-        : '';
-
-    if (shortSpans) {
-        el('statUptimeNote').textContent = shortSpans;
-    } else {
-        const measured = data.services.filter((service) => service.uptimePercent != null);
-
-        const downSeconds = measured.map((service) =>
-            service.days.reduce((sum, day) => sum + (day.downSeconds ?? 0), 0)
-        );
-
-        const averageDown = downSeconds.length
-            ? downSeconds.reduce((sum, value) => sum + value, 0) / downSeconds.length
-            : null;
-
-        el('statUptimeNote').textContent =
-            averageDown == null
-                ? 'No history yet'
-                : averageDown < 1
-                  ? 'No downtime recorded'
-                  : `${duration(averageDown)} down per service`;
-    }
-
-    const timed = data.services.filter((service) => service.latency?.avgWindowMs != null);
-
-    el('statResponse').textContent = formatMs(data.overall.avgLatencyMs);
-
-    const fastest = timed.length
-        ? timed.reduce((best, service) => (service.latency.avgWindowMs < best.latency.avgWindowMs ? service : best))
-        : null;
-
-    el('statResponseNote').textContent = fastest
-        ? `Fastest: ${fastest.name} at ${formatMs(fastest.latency.avgWindowMs)}`
-        : 'Not measured yet';
-
-    const unknown = data.overall.servicesUnknown ?? 0;
-    const up = data.overall.servicesTotal - data.overall.servicesDown - unknown;
-
-    el('statServices').textContent = `${up} / ${data.overall.servicesTotal}`;
-    el('statServicesNote').textContent = data.overall.servicesDown
-        ? `${data.overall.servicesDown} not responding${unknown ? `, ${unknown} unknown` : ''}`
-        : unknown
-          ? `${unknown} could not be checked`
-          : 'Everything is answering';
-};
-
-const renderStrip = (service, windowDays) => {
-    const days = service.days.slice(-windowDays);
-
-    const bars = days
-        .map((day) => {
-            const cssState = day.state === 'nodata' ? '' : ` is-${day.state}`;
-
-            const timing = day.avgLatencyMs != null ? `\n${formatMs(day.avgLatencyMs)} average response` : '';
-
-            const tip =
-                day.state === 'nodata'
-                    ? `${dayLabel(day.date)}\nNot monitored`
-                    : day.downSeconds === 0
-                      ? `${dayLabel(day.date)}\nNo downtime${timing}`
-                      : day.state === 'restart'
-                        ? `${dayLabel(day.date)}\n${duration(day.downSeconds)} restarting\n${formatUptime(day.uptimePercent)} up${timing}`
-                        : `${dayLabel(day.date)}\n${duration(day.downSeconds)} of downtime\n${formatUptime(day.uptimePercent)} up${timing}`;
-
-            return `<div class="bar${cssState}" data-tip="${escapeHtml(tip)}" tabindex="0" role="img" aria-label="${escapeHtml(tip.replace(/\n/g, ', '))}"></div>`;
-        })
-        .join('');
-
-    const uptime = service.uptimePercent != null ? `${formatUptime(service.uptimePercent)} uptime` : 'No data yet';
-
-    return `
-        <div class="strip">${bars}</div>
-        <div class="strip-foot">
-            <span class="range-start">${windowDays} days ago</span>
-            <span class="uptime">${uptime}</span>
-            <span>Today</span>
-        </div>`;
-};
-
-const renderTiming = (service) => {
-    const latency = service.latency;
-
-    if (!latency) {
-        return '<p class="timing is-absent">Response time not measured for this service.</p>';
-    }
-
-    const current = latency.currentMs ?? latency.avgRecentMs;
-
-    return `
-        <div class="timing">
-            <span class="timing-now">${current != null ? formatMs(current) : '—'}</span>
-            ${sparkline(latency.samples)}
-        </div>`;
-};
-
-const renderSpans = (service) => {
-    const SPANS = [
-        ['today', 'Today'],
-        ['days7', '7 days'],
-        ['days30', '30 days'],
-        ['window', '90 days']
-    ];
-
-    const uptime = service.uptime
-        ? SPANS.map(([key, label]) => {
-              const value = service.uptime[key]?.uptimePercent;
-
-              const css =
-                  value == null ? ' is-empty' : value >= 99.9 ? ' is-up' : value >= 99 ? ' is-partial' : ' is-down';
-
-              return `
-                <span class="span${css}">
-                    <span class="span-key">${label}</span>
-                    <span class="span-value">${formatUptimeShort(value)}</span>
-                </span>`;
-          }).join('')
-        : '';
-
-    const latency = service.latency;
-
-    const fact = (key, value) =>
-        value == null
-            ? ''
-            : `<span class="span is-timing"><span class="span-key">${key}</span><span class="span-value">${value}</span></span>`;
-
-    const timing = latency
-        ? [
-              fact('p50', latency.p50RecentMs != null ? formatMs(latency.p50RecentMs) : null),
-              fact('p95', latency.p95RecentMs != null ? formatMs(latency.p95RecentMs) : null),
-              fact('p99', latency.p99RecentMs != null ? formatMs(latency.p99RecentMs) : null),
-              fact('jitter', latency.jitterRecentMs != null ? `±${formatMs(latency.jitterRecentMs)}` : null),
-              fact(
-                  'range',
-                  latency.minWindowMs != null && latency.maxWindowMs != null
-                      ? `${formatMs(latency.minWindowMs)}–${formatMs(latency.maxWindowMs)}`
-                      : null
-              )
-          ].join('')
-        : '';
-
-    if (!uptime && !timing) {
-        return '';
-    }
-
-    const age = latency?.measuredAt ? (Date.now() - Date.parse(latency.measuredAt)) / 1000 : null;
-
-    const stamp =
-        age != null && age >= 5
-            ? `<span class="span-age" title="This service reports its own latency rather than being probed from here.">${duration(age)} ago</span>`
-            : '';
-
-    return `
-        <div class="spans">
-            ${uptime}
-            <span class="spans-gap"></span>
-            ${timing}${stamp}
-        </div>`;
-};
-
-const renderAvailability = (service) => {
-    const stats = service.availability;
-
-    if (!stats) {
-        return '';
-    }
-
-    const parts = [];
-
-    if (service.online === false) {
-        parts.push('<strong>Down right now</strong>');
-    } else if (stats.streakSeconds != null) {
-        parts.push(`${duration(stats.streakSeconds)} without downtime`);
-    } else if (!stats.downtimeSeconds && !stats.outages) {
-        parts.push('No downtime ever recorded');
-    }
-
-    if (stats.downtimeSeconds > 0) {
-        parts.push(`${duration(stats.downtimeSeconds)} down in 90 days`);
-    }
-
-    if (stats.outages > 0) {
-        parts.push(`${stats.outages} ${stats.outages === 1 ? 'outage' : 'outages'}`);
-        parts.push(`longest ${duration(stats.longestOutageSeconds)}`);
-
-        if (stats.meanRecoverySeconds != null) {
-            parts.push(`usually back in ${duration(stats.meanRecoverySeconds)}`);
-        }
-    }
-
-    if (stats.observedPercent != null && stats.observedPercent < 99.5) {
-        parts.push(`monitored ${Math.round(stats.observedPercent)}% of the window`);
-    }
-
-    return `<p class="facts">${parts.join(' &middot; ')}</p>`;
-};
-
-const renderMeta = (service) => {
-    const meta = service.meta;
-
-    if (!meta) {
-        return '';
-    }
-
-    const parts = [];
-
-    if (meta.machines != null) {
-        parts.push(`${meta.machines} ${meta.machines === 1 ? 'machine' : 'machines'}`);
-    }
-
-    if (meta.shards != null) {
-        parts.push(`${meta.shards} ${meta.shards === 1 ? 'shard' : 'shards'}`);
-    }
-
-    if (meta.clusters != null) {
-        parts.push(
-            meta.clustersReady != null && meta.clustersReady !== meta.clusters
-                ? `${meta.clustersReady}/${meta.clusters} clusters ready`
-                : `${meta.clusters} ${meta.clusters === 1 ? 'cluster' : 'clusters'}`
-        );
-    }
-
-    if (meta.guilds != null) {
-        parts.push(`${meta.guilds.toLocaleString()} servers`);
-    }
-
-    if (meta.worstShardMs != null) {
-        parts.push(`worst shard ${formatMs(meta.worstShardMs)}`);
-    }
-
-    if (meta.databaseMs != null) {
-        parts.push(`database ${formatMs(meta.databaseMs)}`);
-    }
-
-    if (meta.heartbeatMs != null) {
-        parts.push(`clusters ${formatMs(meta.heartbeatMs)}`);
-    }
-
-    if (meta.startedAt) {
-        const seconds = (Date.now() - Date.parse(meta.startedAt)) / 1000;
-
-        if (Number.isFinite(seconds) && seconds > 0) {
-            parts.push(`${service.online === false ? 'ran' : 'running'} for ${duration(seconds)}`);
-        }
-    }
-
-    if (meta.version) {
-        parts.push(escapeHtml(meta.version));
-    }
-
-    return parts.length ? `<p class="facts is-meta">${parts.join(' &middot; ')}</p>` : '';
-};
-
-const CATEGORY_ORDER = ['Bot', 'Web', 'Chat', 'Apps', 'Games'];
-
-const SERVICE_ORDER = {
-    'Relaxy! bot': 0,
-    'Relaxy! Dashboard': 1,
-    Database: 2,
-    Website: 3,
-    'The CDN': 4,
-    'Matrix (Continuwuity)': 5,
-    'Matrix registration API': 6,
-    'IRC (ngIRCd)': 7,
-    'Minecraft server': 8
-};
-
-const serviceCard = (service, windowDays) => {
-    const isUp = service.online === true;
-    const isRestarting = service.restarting === true && !isUp;
-    const isDown = service.online === false && !isRestarting;
-
-    const stateCss = isUp ? 'is-up' : isRestarting ? 'is-restart' : isDown ? 'is-down' : '';
-    const stateText = isUp ? 'Operational' : isRestarting ? 'Restarting' : isDown ? 'Down' : 'Unknown';
-
-    return `
-        <article class="service">
-            <div class="service-head">
-                <div>
-                    <span class="service-name">${escapeHtml(service.name)}</span>
-                </div>
-                <span class="service-state ${stateCss}">
-                    <span class="dot" aria-hidden="true"></span>${stateText}
-                </span>
-            </div>
-            ${renderTiming(service)}
-            ${renderMeta(service)}
-            ${renderSpans(service)}
-            ${renderStrip(service, windowDays)}
-            ${renderAvailability(service)}
-        </article>`;
-};
-
-const renderServices = (data) => {
-    const windowDays = visibleDays(data.windowDays);
-
-    el('windowLabel').textContent = String(windowDays);
-
-    const groups = new Map();
-
-    for (const service of data.services) {
-        const category = service.category ?? 'Other';
-
-        if (!groups.has(category)) {
-            groups.set(category, []);
-        }
-
-        groups.get(category).push(service);
-    }
-
-    const categories = [...groups.keys()].sort((a, b) => {
-        const orderA = CATEGORY_ORDER.indexOf(a);
-        const orderB = CATEGORY_ORDER.indexOf(b);
-
-        return (
-            (orderA < 0 ? CATEGORY_ORDER.length : orderA) - (orderB < 0 ? CATEGORY_ORDER.length : orderB) ||
-            a.localeCompare(b)
-        );
-    });
-
-    el('services').innerHTML = categories
-        .map((category) => {
-            const services = groups
-                .get(category)
-                .sort(
-                    (a, b) =>
-                        (SERVICE_ORDER[a.name] ?? Number.MAX_SAFE_INTEGER) -
-                        (SERVICE_ORDER[b.name] ?? Number.MAX_SAFE_INTEGER)
-                );
-
-            return `
-            <section class="group">
-                <div class="group-head">
-                    <h3 class="group-name">${escapeHtml(category)}</h3>
-                </div>
-                ${services.map((service) => serviceCard(service, windowDays)).join('')}
-            </section>`;
-        })
-        .join('');
-};
-
-const updateTimeline = (updates, ongoing) => {
-    if (!Array.isArray(updates) || !updates.length) {
-        return '';
-    }
-
-    const ordered = [...updates].sort((a, b) =>
-        ongoing ? Date.parse(b.at) - Date.parse(a.at) : Date.parse(a.at) - Date.parse(b.at)
+    // remember what is open across refreshes, and fill a service's details the first time it opens
+    document.addEventListener(
+        'toggle',
+        (event) => {
+            const node = event.target;
+
+            if (node.matches?.('.svc')) {
+                const key = node.dataset.key;
+
+                if (node.open) {
+                    openServices.add(key);
+
+                    const lazy = node.querySelector('[data-lazy]');
+                    const service = data?.services.find((s) => s.key === key);
+
+                    if (lazy && service) {
+                        lazy.outerHTML = renderServiceBody(service);
+                    }
+                } else {
+                    openServices.delete(key);
+                }
+            } else if (node.matches?.('.older')) {
+                showOlder = node.open;
+            } else if (node.matches?.('.incident')) {
+                if (node.open) {
+                    openIncidents.add(node.dataset.id);
+                } else {
+                    openIncidents.delete(node.dataset.id);
+                }
+            }
+        },
+        true
     );
 
-    const items = ordered
-        .map(
-            (update) => `
-        <li class="update is-${escapeHtml(update.status)}">
-            <div class="update-head">
-                <span class="update-status">${escapeHtml(update.status)}</span>
-                <time class="update-time" datetime="${escapeHtml(update.at)}">${escapeHtml(formatDate(update.at, STAMP))}</time>
-            </div>
-            <p class="update-body">${escapeHtml(update.body)}</p>
-        </li>`
-        )
-        .join('');
+    // --- loading -----------------------------------------------------------------------------------
 
-    return `<ol class="updates">${items}</ol>`;
-};
+    let backoff = REFRESH_MS;
 
-const incidentChildren = (children) => {
-    if (!Array.isArray(children) || !children.length) {
-        return '';
-    }
+    const load = async () => {
+        try {
+            const response = await fetch(FEED, { cache: 'no-store' });
 
-    const rows = children
-        .map(
-            (child) => `
-        <li class="child">
-            <span class="child-name">${escapeHtml(child.name)}</span>
-            <span class="child-time">${child.ongoing ? 'still down' : escapeHtml(child.durationText)}</span>
-        </li>`
-        )
-        .join('');
-
-    return `
-        <div class="incident-group" tabindex="0" role="group" aria-label="${children.length} affected services">
-            <span class="group-toggle">${children.length} affected &middot; hover to expand</span>
-            <div class="children"><ul class="child-list">${rows}</ul></div>
-        </div>`;
-};
-
-const CLOCK = {
-    hour: '2-digit',
-    minute: '2-digit'
-};
-
-const periodWindow = (period) => {
-    const opened = formatDate(period.startedAt, STAMP);
-
-    if (period.ongoing || !period.endedAt) {
-        return `${opened} &rarr; now`;
-    }
-
-    const sameDay = new Date(period.startedAt).toDateString() === new Date(period.endedAt).toDateString();
-
-    return `${opened} &rarr; ${formatDate(period.endedAt, sameDay ? CLOCK : STAMP)}`;
-};
-
-const incidentPeriods = (periods) => {
-    if (!Array.isArray(periods) || periods.length < 2) {
-        return '';
-    }
-
-    const rows = periods
-        .map(
-            (period) => `
-        <li class="child">
-            <span class="child-name">${periodWindow(period)}</span>
-            <span class="child-time">${period.ongoing ? 'still down' : escapeHtml(period.durationText)}</span>
-        </li>`
-        )
-        .join('');
-
-    return `
-        <div class="incident-group is-periods" tabindex="0" role="group" aria-label="${periods.length} separate outages">
-            <span class="group-toggle">${periods.length} outages &middot; hover to expand</span>
-            <div class="children"><ul class="child-list">${rows}</ul></div>
-        </div>`;
-};
-
-const RESOLVED_LINGER = 1.75;
-
-const RESOLVED_LINGER_MIN_MS = 3600000;
-
-const recentlyResolved = (incident) => {
-    if (incident.ongoing || !incident.endedAt) {
-        return false;
-    }
-
-    const endedAt = Date.parse(incident.endedAt);
-    const lasted = endedAt - Date.parse(incident.startedAt);
-
-    if (!Number.isFinite(endedAt) || !Number.isFinite(lasted)) {
-        return false;
-    }
-
-    return Date.now() - endedAt < Math.max(RESOLVED_LINGER_MIN_MS, lasted * RESOLVED_LINGER);
-};
-
-const incidentCard = (incident) => {
-    const chips = [];
-
-    if (incident.ongoing) {
-        chips.push('<span class="chip is-ongoing">Ongoing</span>');
-    } else if (recentlyResolved(incident)) {
-        chips.push('<span class="chip is-resolved">Resolved</span>');
-    }
-
-    chips.push(`<span class="chip is-${escapeHtml(incident.impact)}">${escapeHtml(incident.impact)}</span>`);
-
-    if (incident.degraded) {
-        chips.push('<span class="chip is-degraded">Degraded</span>');
-    }
-
-    if (incident.causeCode === 'host-reboot' || incident.causeCode === 'watchdog') {
-        chips.push('<span class="chip is-restart">Restart</span>');
-    }
-
-    if (incident.manual) {
-        chips.push('<span class="chip is-declared">Declared</span>');
-    }
-
-    const started = formatDate(incident.startedAt, STAMP);
-    const running = duration((Date.now() - Date.parse(incident.startedAt)) / 1000);
-
-    const ended = recentlyResolved(incident) ? ` &middot; resolved ${escapeHtml(relative(incident.endedAt))}` : '';
-
-    const spread = incident.degraded ? ` across ${incident.outages} outages over ${escapeHtml(incident.spanText)}` : '';
-
-    const meta = incident.ongoing
-        ? `${escapeHtml(incident.serviceName)} &middot; started ${started} &middot; ${
-              incident.degraded
-                  ? `${escapeHtml(incident.durationText)} down${spread}`
-                  : `ongoing for ${escapeHtml(running)}`
-          }`
-        : `${escapeHtml(incident.serviceName)} &middot; ${started} &middot; ${
-              incident.degraded
-                  ? `${escapeHtml(incident.durationText)} down${spread}`
-                  : `lasted ${escapeHtml(incident.durationText)}`
-          }${ended}`;
-
-    const lines = [];
-
-    if (incident.cause) {
-        lines.push(`<p class="incident-line">
-            <span class="incident-label">${
-                incident.manual ? 'What is going on' : 'Detected'
-            }</span>${escapeHtml(incident.cause)}
-        </p>`);
-    }
-
-    if (incident.note) {
-        lines.push(`<p class="incident-line is-manual">
-            <span class="incident-label">What happened</span>${escapeHtml(incident.note)}
-        </p>`);
-    }
-
-    const restart = incident.causeCode === 'host-reboot' || incident.causeCode === 'watchdog';
-
-    const body = lines.length ? `<div class="incident-body">${lines.join('')}</div>` : '';
-
-    const updates = updateTimeline(incident.updates, incident.ongoing);
-
-    const closing = incident.resolution
-        ? `<p class="incident-line is-manual">
-            <span class="incident-label">Resolution</span>${escapeHtml(incident.resolution)}
-        </p>`
-        : '';
-
-    const detail = body || updates || closing ? `<div class="incident-detail">${body}${updates}${closing}</div>` : '';
-
-    return `
-        <article class="incident${incident.ongoing ? ' is-live' : ''}${restart ? ' is-restart' : ''}${
-            incident.degraded ? ' is-degraded' : ''
-        }">
-            <div class="incident-head">
-                <h3 class="incident-title">${escapeHtml(incident.title)}</h3>
-                ${chips.join('')}
-            </div>
-            <p class="incident-meta">${meta}</p>
-            ${incidentChildren(incident.children)}
-            ${incidentPeriods(incident.periods)}
-            ${detail}
-        </article>`;
-};
-
-const renderIncidents = (data) => {
-    const active = data.incidents.filter((incident) => incident.ongoing);
-    const recent = data.incidents.filter(recentlyResolved);
-
-    const past = data.incidents.filter((incident) => !incident.ongoing && !recentlyResolved(incident));
-
-    const activeHost = el('activeIncidents');
-
-    if (active.length) {
-        activeHost.innerHTML = `
-            <div class="panel is-active">
-                <div class="panel-head">
-                    <h2 class="panel-title">Active incidents</h2>
-                    <p class="panel-note">Updated as more info comes to light</p>
-                </div>
-                ${active.map(incidentCard).join('')}
-            </div>`;
-        activeHost.hidden = false;
-    } else {
-        activeHost.hidden = true;
-        activeHost.innerHTML = '';
-    }
-
-    const recentHost = el('recentlyResolved');
-
-    if (recent.length) {
-        recentHost.innerHTML = `
-            <div class="panel is-resolved">
-                <div class="panel-head">
-                    <h2 class="panel-title">Recently resolved</h2>
-                    <p class="panel-note">Fixed, and kept here a while longer</p>
-                </div>
-                ${recent.map(incidentCard).join('')}
-            </div>`;
-        recentHost.hidden = false;
-    } else {
-        recentHost.hidden = true;
-        recentHost.innerHTML = '';
-    }
-
-    el('incidentCount').textContent = data.incidents.length
-        ? `${data.incidents.length} in the last ${data.windowDays} days`
-        : '';
-
-    if (!past.length) {
-        const above = active.length || recent.length ? ' beyond the one above' : ` in the last ${data.windowDays} days`;
-
-        el('incidents').innerHTML = `<p class="empty">No incidents recorded${above}. </p>`;
-
-        return;
-    }
-
-    const groups = new Map();
-
-    for (const incident of past) {
-        const key = incident.startedAt.slice(0, 10);
-
-        if (!groups.has(key)) {
-            groups.set(key, []);
-        }
-
-        groups.get(key).push(incident);
-    }
-
-    el('incidents').innerHTML = [...groups.entries()]
-        .map(
-            ([date, list]) => `
-        <h3 class="incident-day">${escapeHtml(dayLabel(date))}</h3>
-        ${list.map(incidentCard).join('')}`
-        )
-        .join('');
-};
-
-const render = (data) => {
-    renderBanner(data);
-    renderStats(data);
-    renderServices(data);
-    renderIncidents(data);
-
-    el('stamp').textContent = `Last checked ${relative(data.generatedAt)} · ${formatDate(data.generatedAt, {
-        hour: '2-digit',
-        minute: '2-digit'
-    })}`;
-};
-
-const showFailure = () => {
-    const banner = el('banner');
-
-    banner.className = 'banner is-partial';
-    el('bannerTitle').textContent = 'Status feed unavailable';
-    el('bannerSub').textContent =
-        'This page could not load its data. That usually means the monitor on the host is not running - which is itself worth knowing.';
-
-    el('services').innerHTML = '<p class="empty">No service history to show.</p>';
-    el('incidents').innerHTML = '<p class="empty">No incidents to show.</p>';
-};
-
-let latest = null;
-let failures = 0;
-
-const load = () =>
-    fetch(FEED, { cache: 'no-cache' })
-        .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
-        .then((data) => {
-            failures = 0;
-            latest = data;
-            render(data);
-        })
-        .catch(() => {
-            failures += 1;
-
-            if (!latest) {
-                showFailure();
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
             }
-        });
 
-let timer = null;
+            data = await response.json();
+            backoff = REFRESH_MS;
+            render();
+        } catch (error) {
+            backoff = Math.min(BACKOFF_MAX_MS, backoff * 2);
 
-const schedule = (delay) => {
-    clearTimeout(timer);
-    timer = setTimeout(poll, delay);
-};
-
-const poll = () => {
-    if (document.hidden) {
-        schedule(REFRESH_MS);
-
-        return;
-    }
-
-    load().then(() => schedule(failures ? Math.min(REFRESH_MS * 2 ** failures, BACKOFF_MAX_MS) : REFRESH_MS));
-};
-
-const syncThemeButton = () => {
-    const button = el('themeButton');
-    const isLight = document.documentElement.classList.contains('light-mode');
-
-    button.textContent = isLight ? 'Dark Mode' : 'Light Mode';
-    button.setAttribute('aria-pressed', String(isLight));
-};
-
-el('themeButton').addEventListener('click', () => {
-    const isLight = document.documentElement.classList.toggle('light-mode');
-
-    try {
-        localStorage.setItem('theme', isLight ? 'light' : 'dark');
-    } catch (error) {
-        // Storage unavailable
-    }
-
-    syncThemeButton();
-});
-
-let resizeTimer = null;
-
-window.addEventListener('resize', () => {
-    clearTimeout(resizeTimer);
-
-    resizeTimer = setTimeout(() => {
-        if (latest) {
-            renderServices(latest);
+            if (!data) {
+                $('banner').className = 'banner is-loading';
+                $('bannerIcon').innerHTML = ICON.loading;
+                $('bannerTitle').textContent = 'Status unavailable';
+                $('bannerSub').textContent =
+                    `The status report could not be loaded (${error.message}). Trying again shortly.`;
+            }
         }
-    }, 200);
-});
 
-document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) {
-        poll();
-    }
-});
+        setTimeout(load, document.hidden ? Math.max(backoff, 60000) : backoff);
+    };
 
-syncThemeButton();
-poll();
+    const loadBot = async () => {
+        try {
+            const response = await fetch(BOT_FEED, { cache: 'no-store' });
+
+            bot = response.ok ? await response.json() : null;
+        } catch {
+            bot = null;
+        }
+
+        if (data && openServices.has('bot')) {
+            render();
+        }
+
+        setTimeout(loadBot, BOT_REFRESH_MS);
+    };
+
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && data) {
+            render();
+        }
+    });
+
+    let resizeTimer = null;
+
+    window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(render, 200);
+    });
+
+    load();
+    loadBot();
+})();

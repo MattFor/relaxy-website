@@ -2,85 +2,69 @@
 <html lang="en">
     <head>
         <meta charset="utf-8" />
-        <meta content="width=device-width, initial-scale=1" name="viewport" />
+        <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport" />
 
-        <title>Service status</title>
+        <title>MattFor's Services Status</title>
 
-        <meta content="Live and historical uptime for all relaxy.xyz related services." name="description" />
-        <meta content="#ff69b4" name="theme-color" />
-        <link href="https://uptime.relaxy.xyz/" rel="canonical" />
+        <meta content="Live and historical uptime of every service MattFor runs." name="description" />
+        <meta content="#f6f8fa" media="(prefers-color-scheme: light)" name="theme-color" />
+        <meta content="#0d1117" media="(prefers-color-scheme: dark)" name="theme-color" />
+        <link href="https://status.mattfor.com/" rel="canonical" />
+        <link href="avatar-64.png" rel="icon" type="image/png" />
+        <link href="manifest.webmanifest" rel="manifest" />
+        <link href="apple-touch-icon.png" rel="apple-touch-icon" />
+        <meta content="yes" name="mobile-web-app-capable" />
+        <meta content="yes" name="apple-mobile-web-app-capable" />
+        <meta content="Status" name="apple-mobile-web-app-title" />
+        <meta content="default" name="apple-mobile-web-app-status-bar-style" />
+        <meta content="telephone=no" name="format-detection" />
 
-        <meta content="Service status" property="og:title" />
-        <meta content="Live and historical uptime for all relaxy.xyz related services." property="og:description" />
+        <meta content="MattFor's Services Status" property="og:title" />
+        <meta content="Live and historical uptime of every service MattFor runs." property="og:description" />
         <meta content="website" property="og:type" />
-        <meta content="https://uptime.relaxy.xyz/" property="og:url" />
+        <meta content="https://status.mattfor.com/" property="og:url" />
+        <meta content="https://status.mattfor.com/avatar-256.png" property="og:image" />
 
-        <script>
-            try {
-                const stored = localStorage.getItem('theme');
-
-                if (stored === 'light' || (!stored && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches)) {
-                    document.documentElement.classList.add('light-mode');
-                }
-            } catch (e) {
-                // Storage unavailable
-            }
-        </script>
-
-        <link href="dist/uptime.css" rel="stylesheet" />
+        <link href="dist/uptime.css?v=20261101d" rel="stylesheet" />
     </head>
     <body>
-        <header class="topbar">
-            <div class="shell topbar-inner">
-                <a class="back-button" href="https://relaxy.xyz">
-                    <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-                        <path d="M19 12H5" />
-                        <path d="m12 19-7-7 7-7" />
-                    </svg>
-                    Back to relaxy.xyz
+        <header class="top">
+            <div class="shell top-inner">
+                <a class="brand" href="/">
+                    <img alt="" class="brand-logo" height="32" src="avatar-64.png" width="32" />
+                    <span class="brand-name">MattFor's Services Status</span>
                 </a>
 
-                <nav class="topbar-actions">
-                    <button aria-pressed="false" class="theme-button" id="themeButton" type="button">Light Mode</button>
+                <nav aria-label="Elsewhere" class="top-links">
+                    <a href="https://mattfor.com">mattfor.com</a>
+                    <a href="https://relaxy.xyz">relaxy.xyz</a>
                 </nav>
             </div>
         </header>
 
         <main class="shell">
             <section aria-live="polite" class="banner is-loading" id="banner">
-                <div class="banner-icon" aria-hidden="true"></div>
+                <div aria-hidden="true" class="banner-icon" id="bannerIcon"></div>
                 <div class="banner-copy">
-                    <h1 class="banner-title" id="bannerTitle">Checking current status…</h1>
-                    <p class="banner-sub" id="bannerSub">Fetching the latest report from the host.</p>
+                    <h1 class="banner-title" id="bannerTitle">Checking every service…</h1>
+                    <p class="banner-sub" id="bannerSub">Fetching the latest report.</p>
                 </div>
             </section>
 
-            <section class="stats" id="stats">
-                <div class="stat">
-                    <p class="stat-label">Average uptime &middot; <span class="stat-window">90</span> days</p>
-                    <p class="stat-value is-wide" id="statUptime">&mdash;</p>
-                    <p class="stat-note" id="statUptimeNote">&nbsp;</p>
-                </div>
-                <div class="stat">
-                    <p class="stat-label">Average response</p>
-                    <p class="stat-value" id="statResponse">&mdash;</p>
-                    <p class="stat-note" id="statResponseNote">&nbsp;</p>
-                </div>
-                <div class="stat">
-                    <p class="stat-label">Services responding</p>
-                    <p class="stat-value" id="statServices">&mdash;</p>
-                    <p class="stat-note" id="statServicesNote">&nbsp;</p>
-                </div>
-            </section>
+            <section class="active" hidden id="active"></section>
 
-            <section class="active-incidents" hidden id="activeIncidents"></section>
-
-            <section class="active-incidents" hidden id="recentlyResolved"></section>
+            <section aria-label="Overview" class="overview" id="summary"></section>
 
             <section class="panel">
                 <div class="panel-head">
                     <h2 class="panel-title">Services</h2>
-                    <p class="panel-note"><span id="windowLabel">90</span> days &middot; each bar equals to a single day, UTC</p>
+                    <p class="panel-note" id="servicesNote">90 days · each bar is one day (UTC)</p>
+                </div>
+
+                <div aria-label="Days shown in the bars" class="switch" id="periodSwitch" role="group">
+                    <button data-period="7" type="button">7 days</button>
+                    <button data-period="30" type="button">30 days</button>
+                    <button data-period="90" type="button">90 days</button>
                 </div>
 
                 <div id="services">
@@ -88,18 +72,25 @@
                 </div>
 
                 <div class="legend">
-                    <span class="legend-item"><i class="swatch is-up"></i>No downtime</span>
-                    <span class="legend-item"><i class="swatch is-partial"></i>Brief outage</span>
-                    <span class="legend-item"><i class="swatch is-down"></i>Significant outage</span>
-                    <span class="legend-item"><i class="swatch is-restart"></i>Host restart</span>
-                    <span class="legend-item"><i class="swatch is-nodata"></i>Not monitored</span>
+                    <span><i class="sw is-up"></i>No downtime</span>
+                    <span><i class="sw is-degraded"></i>Slower than usual</span>
+                    <span><i class="sw is-partial"></i>Under 5 min down</span>
+                    <span><i class="sw is-down"></i>5+ min down</span>
+                    <span><i class="sw is-restart"></i>Server restart</span>
+                    <span><i class="sw is-nodata"></i>Not monitored</span>
                 </div>
             </section>
 
             <section class="panel">
                 <div class="panel-head">
                     <h2 class="panel-title">Incident history</h2>
-                    <p class="panel-note" id="incidentCount"></p>
+                    <p class="panel-note" id="incidentNote"></p>
+                </div>
+
+                <div aria-label="Show incidents for" class="switch" id="siteSwitch" role="group">
+                    <button data-site="all" type="button">All</button>
+                    <button data-site="relaxy" type="button">Relaxy!</button>
+                    <button data-site="mattfor" type="button">mattfor.com</button>
                 </div>
 
                 <div id="incidents">
@@ -108,11 +99,13 @@
             </section>
         </main>
 
-        <footer class="footer shell">
+        <footer class="foot shell">
+            <p class="foot-links"><a href="https://mattfor.com">mattfor.com</a> · <a href="https://relaxy.xyz">relaxy.xyz</a> · <a href="https://dashboard.relaxy.xyz">relaxy dashboard</a></p>
             <p id="stamp">&nbsp;</p>
-            <p class="footer-note">Uptime and response times are measured by probing each service every 10 seconds. Periods where the monitor was down are shown as "not monitored".</p>
         </footer>
 
-        <script src="dist/uptime.js"></script>
+        <div class="tip" id="tip" role="tooltip"></div>
+
+        <script src="dist/uptime.js?v=20261101d"></script>
     </body>
 </html>
