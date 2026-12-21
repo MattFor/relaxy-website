@@ -246,8 +246,17 @@
         const events = [];
 
         for (const incident of list) {
+            // A server restart just after a long outage of one service is its own event.
             const event = events.find(
-                (item) => incident.s <= item.e + MERGE_WITHIN_MS && incident.e >= item.s - MERGE_WITHIN_MS
+                (item) =>
+                    incident.s <= item.e + MERGE_WITHIN_MS &&
+                    incident.e >= item.s - MERGE_WITHIN_MS &&
+                    !(
+                        incident.scope === 'host' &&
+                        incident.s >= item.e &&
+                        item.e - item.s > MERGE_WITHIN_MS &&
+                        !item.members.some((m) => m.scope === 'host')
+                    )
             );
 
             if (event) {
