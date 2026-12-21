@@ -3728,6 +3728,11 @@ main > .grid-2:first-child {
     text-align: left;
 }
 
+/* The text comes from the CDN: hold its place, or everything below jumps when it lands. */
+:is(#new-changelog, #old-changelog) > :is(:empty, :has(> .changelog-retry-msg)) {
+    min-height: 100vh;
+}
+
 :is(#changelog-content, #upcoming-content, #old-changelog-content) > :first-child {
     margin-top: 0;
 }
