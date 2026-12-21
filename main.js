@@ -827,7 +827,7 @@ const greetTheCurious = () => {
         'color:#ff69b4;font-weight:700'
     );
     console.log(
-        '%cPoking around? Good. It is all open source: https://codeberg.org/MattFor/relaxy-website\nMaybe there are some more eggs here to find....',
+        '%cPoking around? Good. The source of this site is public: https://codeberg.org/MattFor/relaxy-website\nMaybe there are some more eggs here to find....',
         'color:#4a90e2'
     );
 };
