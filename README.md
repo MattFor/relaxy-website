@@ -5,11 +5,11 @@
 
 The official website for Relaxy!, a free, self-hosted multipurpose Discord bot, and its uptime page.
 
-![The relaxy.xyz landing page in its dark theme, with the invite and dashboard buttons and live user and server counts](docs/images/relaxy-xyz-home.png)
+![Four views of the site: the landing page with live user and server counts, the features, the command list with the help of one command open, and the status page with sample data](docs/images/showcase.png)
 
 ## Usage
 
-Live at **[relaxy.xyz](https://relaxy.xyz)**, with the uptime page at **[uptime.relaxy.xyz](https://uptime.relaxy.xyz)**.
+Live at **[relaxy.xyz](https://relaxy.xyz)**, with the uptime page at **[status.mattfor.com](https://status.mattfor.com)**.
 
 ### Tech
 
