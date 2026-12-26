@@ -2,3 +2,5 @@ User-agent: *
 Allow: /
 
 Disallow: /uptime.json
+
+Sitemap: https://status.mattfor.com/sitemap.xml
