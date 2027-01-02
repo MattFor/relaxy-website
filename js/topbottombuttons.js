@@ -1,6 +1,6 @@
 /**
  * Grr! stop looking here all is available at
- * @link https://codeberg.org/MattFor/relaxy-website
+ * @link https://github.com/MattFor/relaxy-website
  */
 
 const scrollToTop = () => {

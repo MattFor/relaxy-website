@@ -1,6 +1,6 @@
 /**
  * Grr! stop looking here all is available at
- * @link https://codeberg.org/MattFor/relaxy-website
+ * @link https://github.com/MattFor/relaxy-website
  */
 
 const syncThemeButton = () => {
@@ -827,7 +827,7 @@ const greetTheCurious = () => {
         'color:#ff69b4;font-weight:700'
     );
     console.log(
-        '%cPoking around? Good. The source of this site is public: https://codeberg.org/MattFor/relaxy-website\nMaybe there are some more eggs here to find....',
+        '%cPoking around? Good. The source of this site is public: https://github.com/MattFor/relaxy-website\nMaybe there are some more eggs here to find....',
         'color:#4a90e2'
     );
 };
